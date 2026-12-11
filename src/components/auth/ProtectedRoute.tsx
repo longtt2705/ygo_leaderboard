@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { AdminLogin } from './AdminLogin';
 
@@ -8,7 +9,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
-    const { currentUser, loading } = useAuth();
+    const { currentUser, loading, isAdmin } = useAuth();
 
     if (loading) {
         return (
@@ -23,6 +24,13 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
 
     if (!currentUser) {
         return <AdminLogin />;
+    }
+
+    if (!isAdmin) {
+        return <main className="duel-page p-8">
+            <h1 className="duel-heading text-2xl">Administrator access required</h1>
+            <Link className="mt-4 inline-block underline" href="/">Back to leaderboard</Link>
+        </main>;
     }
 
     return <>{children}</>;

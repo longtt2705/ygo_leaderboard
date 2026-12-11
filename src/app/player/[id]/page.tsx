@@ -1,227 +1,112 @@
-import { notFound } from "next/navigation";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { getPlayer, getPlayerMatches, getAllLocals } from "@/lib/firebaseService";
-import { getTierColor, formatElo, formatRecord, getMatchTrend } from "@/lib/utils";
-import { getBossMonsterImage } from "@/lib/constants";
-import { LocalBadges } from "@/components/LocalBadges";
-import { Calendar, Swords, TrendingUp, TrendingDown, ArrowLeft, Medal } from "lucide-react";
-import { Match, Local } from "@/types";
-import Link from "next/link";
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ArrowLeft, Layers3, Swords } from 'lucide-react';
+import { PlayerProfileControls } from './PlayerProfileControls';
+import { PlayerArtwork } from '@/components/PlayerArtwork';
+import { DuelistAvatar, MatchRecord, PlayerLocals, TierMark } from '@/components/DuelistIdentity';
+import { getPlayerDecks } from '@/lib/decks';
+import { getAllPlayers, getPlayerMatches, getAllLocals, getAllDeckArchetypes } from '@/lib/firebaseService';
+import { getRankedTier, PLACEMENT_MATCHES } from '@/lib/utils';
+import { matchHistoryPoints } from '@/lib/matchHistoryPoints';
+import type { Match } from '@/types';
+import styles from './profile.module.css';
 
-interface PlayerProfileProps {
-    params: Promise<{ id: string }>;
+export const dynamic = 'force-dynamic';
+
+const matchDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' });
+
+function deckLabel(name?: string) {
+  return name?.trim() && name.trim().toLowerCase() !== 'unknown' ? name.trim() : 'Deck not recorded';
 }
 
-export default async function PlayerProfile({ params }: PlayerProfileProps) {
-    const { id } = await params;
-
-    let player = null;
-    let playerMatches: Match[] = [];
-    let locals: Local[] = [];
-
-    try {
-        [player, playerMatches, locals] = await Promise.all([
-            getPlayer(id),
-            getPlayerMatches(id, 10),
-            getAllLocals()
-        ]);
-    } catch (error) {
-        console.error('Error fetching player data:', error);
-        // Try to get at least the player data
-        try {
-            player = await getPlayer(id);
-        } catch (playerError) {
-            console.error('Error fetching player:', playerError);
-        }
-    }
-
-    // Create local name mapping
-    const localMap: { [key: string]: string } = {};
-    locals.forEach(local => {
-        localMap[local.id] = local.name;
-    });
-
-    if (!player) {
-        notFound();
-    }
-
-    const mainDeck = player.mainDeck || player.decks.find(d => d.isMain)?.archetypeName || 'Unknown';
-    const recentTrend = getMatchTrend(playerMatches, player.id);
-
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-            <div className="absolute inset-0 opacity-50" style={{
-                backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Ccircle cx='30' cy='30' r='2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`
-            }} />
-
-            <div className="relative z-10">
-                {/* Header */}
-                <header className="border-b border-slate-700/50 bg-slate-900/50 backdrop-blur-sm">
-                    <div className="mx-auto max-w-7xl px-4 sm:px-6 py-4 sm:py-6">
-                        <Link href="/" className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
-                            <ArrowLeft className="h-4 w-4" />
-                            Back to Leaderboard
-                        </Link>
-                    </div>
-                </header>
-
-                {/* Main Content */}
-                <main className="mx-auto max-w-7xl px-4 sm:px-6 py-4 sm:py-8">
-                    <div className="space-y-6 sm:space-y-8">
-                        {/* Player Header */}
-                        <div className="relative overflow-hidden rounded-2xl bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 p-4 sm:p-6 lg:p-8">
-                            {/* Boss Monster Background */}
-                            <div
-                                className="absolute inset-0 bg-cover bg-center opacity-10 blur-sm"
-                                style={{ backgroundImage: `url(${getBossMonsterImage(mainDeck)})` }}
-                            />
-                            <div className="absolute inset-0 bg-slate-900/60" />
-                            <div className="relative z-10">
-                                <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-6">
-                                    <Avatar className="h-20 w-20 sm:h-24 sm:w-24 border-4 border-slate-600/50 mx-auto sm:mx-0">
-                                        <AvatarImage src={player.avatar} alt={player.name} />
-                                        <AvatarFallback className="bg-slate-700 text-white text-xl sm:text-2xl font-bold">
-                                            {player.name.charAt(0).toUpperCase()}
-                                        </AvatarFallback>
-                                    </Avatar>
-
-                                    <div className="flex-1 text-center sm:text-left">
-                                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 mb-2">
-                                            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white">{player.name}</h1>
-                                            <div className="flex items-center justify-center sm:justify-start gap-2 text-xl sm:text-2xl font-bold text-slate-300">
-                                                #{player.rank}
-                                            </div>
-                                        </div>
-
-                                        <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 mb-4">
-                                            <div className={`inline-flex items-center rounded-lg bg-gradient-to-r ${getTierColor(player.tier)} px-3 py-1 text-sm font-bold uppercase text-white w-fit mx-auto sm:mx-0`}>
-                                                <Medal className="mr-2 h-4 w-4" />
-                                                {player.tier}
-                                            </div>
-                                            <div className="flex justify-center sm:justify-start">
-                                                <LocalBadges localIds={player.locals} localMap={localMap} className="text-xs" />
-                                            </div>
-                                            <div className="flex items-center justify-center sm:justify-start gap-1 text-slate-400">
-                                                <Swords className="h-4 w-4" />
-                                                {mainDeck}
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
-                                            <div className="text-center">
-                                                <div className="text-xl sm:text-2xl font-bold text-white">{formatElo(player.elo)}</div>
-                                                <div className="text-xs sm:text-sm text-slate-400">Yu-Gi-Oh Points</div>
-                                            </div>
-                                            <div className="text-center">
-                                                <div className="text-xl sm:text-2xl font-bold text-emerald-400">{player.winRate}%</div>
-                                                <div className="text-xs sm:text-sm text-slate-400">Win Rate</div>
-                                            </div>
-                                            <div className="text-center">
-                                                <div className="text-xl sm:text-2xl font-bold text-white">{formatRecord(player.wins, player.losses)}</div>
-                                                <div className="text-xs sm:text-sm text-slate-400">Match Record</div>
-                                            </div>
-                                            <div className="text-center">
-                                                <div className="text-xl sm:text-2xl font-bold text-white">{formatElo(player.peakElo)}</div>
-                                                <div className="text-xs sm:text-sm text-slate-400">Peak Rating</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Recent Form */}
-                            <div className="mt-4 sm:mt-6 pt-4 sm:pt-6 border-t border-slate-700/50">
-                                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                                    <h3 className="text-base sm:text-lg font-semibold text-white text-center sm:text-left">Recent Form</h3>
-                                    <div className="flex items-center justify-center gap-1">
-                                        {recentTrend.map((result, index) => (
-                                            <div
-                                                key={index}
-                                                className={`h-5 w-5 sm:h-6 sm:w-6 rounded-sm flex items-center justify-center text-xs font-bold ${result === 'W'
-                                                    ? 'bg-emerald-500 text-white'
-                                                    : 'bg-red-500 text-white'
-                                                    }`}
-                                            >
-                                                {result}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Match History */}
-                        <div className="overflow-hidden rounded-xl bg-slate-800/50 backdrop-blur-sm border border-slate-700/50">
-                            <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-700/50">
-                                <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-                                    <Calendar className="h-4 w-4 sm:h-5 sm:w-5" />
-                                    Recent Matches
-                                </h2>
-                            </div>
-
-                            <div className="p-4 sm:p-6">
-                                <div className="space-y-3 sm:space-y-4">
-                                    {playerMatches.map((match) => {
-                                        const isWinner = match.winnerId === player.id;
-                                        const opponent = match.player1Id === player.id ? match.player2Name : match.player1Name;
-                                        const opponentDeck = match.player1Id === player.id ? match.player2Deck : match.player1Deck;
-
-                                        return (
-                                            <div
-                                                key={match.id}
-                                                className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 p-3 sm:p-4 rounded-lg border ${isWinner
-                                                    ? 'bg-emerald-500/10 border-emerald-500/30'
-                                                    : 'bg-red-500/10 border-red-500/30'
-                                                    }`}
-                                            >
-                                                <div className="flex items-center gap-3 sm:gap-4">
-                                                    <div className={`flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full ${isWinner ? 'bg-emerald-500' : 'bg-red-500'
-                                                        }`}>
-                                                        {isWinner ? (
-                                                            <TrendingUp className="h-3 w-3 sm:h-4 sm:w-4 text-white" />
-                                                        ) : (
-                                                            <TrendingDown className="h-3 w-3 sm:h-4 sm:w-4 text-white" />
-                                                        )}
-                                                    </div>
-
-                                                    <div>
-                                                        <div className="font-semibold text-white text-sm sm:text-base">
-                                                            {isWinner ? 'Victory' : 'Defeat'} vs {opponent} ({match.winnerScore} - {match.loserScore})
-                                                        </div>
-                                                        <div className="text-xs sm:text-sm text-slate-400">
-                                                            {mainDeck} vs {opponentDeck}
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div className="text-center sm:text-right">
-                                                    <div className={`font-bold text-sm sm:text-base ${isWinner ? 'text-emerald-400' : 'text-red-400'
-                                                        }`}>
-                                                        {isWinner ? '+' : '-'}{match.eloChange} YP
-                                                    </div>
-                                                    {isWinner && (match.dominantWinBonus || match.streakBonus) && (
-                                                        <div className="text-xs text-yellow-400">
-                                                            {match.dominantWinBonus && match.dominantWinBonus > 0 && (
-                                                                <span className="mr-1">2-0 Bonus: +{match.dominantWinBonus}</span>
-                                                            )}
-                                                            {match.streakBonus && match.streakBonus > 0 && (
-                                                                <span>Streak Bonus: +{match.streakBonus}</span>
-                                                            )}
-                                                        </div>
-                                                    )}
-                                                    <div className="text-xs sm:text-sm text-slate-400">
-                                                        {match.date.toLocaleDateString()}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </main>
-            </div>
+function DuelRow({ match, playerId }: { match: Match; playerId: string }) {
+  const points = matchHistoryPoints(match, playerId);
+  const first = match.player1Id === playerId;
+  const won = match.winnerId === playerId;
+  const opponent = first ? match.player2Name : match.player1Name;
+  const opponentId = first ? match.player2Id : match.player1Id;
+  const myDeck = deckLabel(first ? match.player1Deck : match.player2Deck);
+  const opponentDeck = deckLabel(first ? match.player2Deck : match.player1Deck);
+  // Older records sometimes stored scores in seat order, even though their fields say winner/loser.
+  const high = Math.max(match.winnerScore, match.loserScore);
+  const low = Math.min(match.winnerScore, match.loserScore);
+  const score = Number.isFinite(high) && high > low && low >= 0
+    ? (won ? [high, low] : [low, high]).join('–') : null;
+  return (
+    <li className={styles.row} data-result={won ? 'win' : 'loss'}>
+      <div className={styles.outcome}><strong>{won ? 'Victory' : 'Defeat'}</strong>{score && <span>{score}</span>}</div>
+      <div className={styles.matchup}>
+        <Link href={`/player/${opponentId}`}><small>vs</small> {opponent}</Link>
+        <div className={styles.decksPlayed}>
+          <span>{myDeck}</span><Swords size={13} role="img" aria-label="versus" /><span>{opponentDeck}</span>
         </div>
-    );
-} 
+      </div>
+      <div className={styles.when}>
+        {points && <><strong>{points.label}</strong>{points.transition && <small>{points.transition}</small>}</>}
+        {Number.isFinite(match.date.getTime()) && <time dateTime={match.date.toISOString()}>{matchDate.format(match.date)}</time>}
+      </div>
+    </li>
+  );
+}
+
+export default async function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const [player, history, locals, archetypes] = await Promise.all([
+    getAllPlayers().then(players => players.find(player => player.id === id)), getPlayerMatches(id, 10).catch(() => null), getAllLocals().catch(() => []), getAllDeckArchetypes().catch(() => []),
+  ]);
+  if (!player) notFound();
+  const matches = history ?? [];
+  const decks = getPlayerDecks(player).sort((a, b) => Number(b.isMain) - Number(a.isMain));
+  const localMap = Object.fromEntries(locals.map(local => [local.id, local.name]));
+  const stats = [
+    player.rank > 0 ? ['League points', `${player.lp} LP`] : ['Placements', `${player.totalMatches}/${PLACEMENT_MATCHES}`],
+    ['Win rate', `${player.winRate}%`],
+    ['Match record', <MatchRecord key="record" player={player} />], ['Matches played', player.totalMatches],
+  ] as const;
+
+  return (
+    <main className={`duel-page ${styles.page}`}>
+      <div className="duel-shell">
+        <Link href="/" className={styles.back}><ArrowLeft size={16} /> Leaderboard</Link>
+        <section className={styles.identity} data-frame-tier={getRankedTier(player)} aria-labelledby="player-name">
+          <div className={`ranked-frame-face ${styles.identityFace}`}>
+            <div className={styles.art}><PlayerArtwork player={player} archetypes={archetypes} priority /></div>
+            <div className={styles.identityBody}>
+              <DuelistAvatar player={player} className={styles.avatar} />
+              <div className={styles.nameplate}>
+                <div className={styles.tier}><TierMark player={player} />{player.rank > 0 && <span>Rank #{player.rank}</span>}</div>
+                <h1 id="player-name">{player.name}</h1>
+                <PlayerLocals player={player} localMap={localMap} />
+              </div>
+            </div>
+            <dl className={styles.stats}>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          </div>
+        </section>
+        <PlayerProfileControls key={id} playerId={id} rank={player.rank} tier={player.tier} lp={player.lp}
+          wins={player.wins} losses={player.losses} />
+        <div className={styles.columns}>
+          <section className={styles.roster} aria-labelledby="deck-roster">
+            <h2 id="deck-roster"><Layers3 size={20} /> Deck roster</h2>
+            {decks.length ? <ul>{decks.map(deck => (
+              <li key={deck.archetypeName}><span className={styles.deckIcon} aria-hidden="true"><Layers3 size={18} /></span>
+                <span className={styles.deckName}>{deck.archetypeName}{deck.isMain && <small>Primary</small>}</span>
+              </li>
+            ))}</ul> : <p className={styles.empty}>No decks saved yet.</p>}
+          </section>
+          <section className={styles.history} aria-labelledby="recent-matches">
+            <div className={styles.historyHead}>
+              <h2 id="recent-matches"><Swords size={20} /> Recent matches</h2>
+              {matches.length > 0 && <div className={styles.form} aria-label="Recent form, oldest to newest">
+                <span>Recent form</span><div>{matches.slice().reverse().map(match =>
+                  <abbr key={match.id} title={match.winnerId === id ? 'Victory' : 'Defeat'} data-win={match.winnerId === id}>{match.winnerId === id ? 'W' : 'L'}</abbr>)}</div>
+              </div>}
+            </div>
+            {matches.length ? <ol className={styles.log}>{matches.map(match =>
+              <DuelRow key={match.id} match={match} playerId={id} />)}</ol>
+              : <p className={styles.empty}>{history ? 'No matches recorded yet.' : 'Match history is temporarily unavailable. Reload to try again.'}</p>}
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}

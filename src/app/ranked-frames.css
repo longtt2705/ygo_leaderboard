@@ -1,0 +1,89 @@
+@import "./ranked-frame-face.css";
+
+/* The crystal loading-screen frames come from CommunityDragon patch 15.10:
+   https://raw.communitydragon.org/15.10/game/assets/ux/loadingscreen/
+   The corners and rails form a nine-slice. The original top crest keeps its proportions. */
+[data-frame-tier="wood"] {
+  --frame-accent: #bd996f;
+  --frame-rim: url("/ranked-frames/wood-frame.webp");
+  --frame-crest: url("/ranked-frames/wood-crest.webp");
+}
+[data-frame-tier="iron"] {
+  --frame-accent: #baa79a;
+  --frame-rim: url("/ranked-frames/iron-frame.webp");
+  --frame-crest: url("/ranked-frames/iron-crest.webp");
+}
+[data-frame-tier="bronze"] {
+  --frame-accent: #d29b79;
+  --frame-rim: url("/ranked-frames/bronze-frame.webp");
+  --frame-crest: url("/ranked-frames/bronze-crest.webp");
+}
+[data-frame-tier="silver"] {
+  --frame-accent: #b6c7d9;
+  --frame-rim: url("/ranked-frames/silver-frame.webp");
+  --frame-crest: url("/ranked-frames/silver-crest.webp");
+}
+[data-frame-tier="gold"] {
+  --frame-accent: #f0c571;
+  --frame-rim: url("/ranked-frames/gold-frame.webp");
+  --frame-crest: url("/ranked-frames/gold-crest.webp");
+}
+[data-frame-tier="platinum"] {
+  --frame-accent: #7dd1d8;
+  --frame-rim: url("/ranked-frames/platinum-frame.webp");
+  --frame-crest: url("/ranked-frames/platinum-crest.webp");
+}
+[data-frame-tier="emerald"] {
+  --frame-accent: #79d4a3;
+  --frame-rim: url("/ranked-frames/emerald-frame.webp");
+  --frame-crest: url("/ranked-frames/emerald-crest.webp");
+}
+[data-frame-tier="diamond"] {
+  --frame-accent: #a8b8ef;
+  --frame-rim: url("/ranked-frames/diamond-frame.webp");
+  --frame-crest: url("/ranked-frames/diamond-crest.webp");
+}
+[data-frame-tier="master"] {
+  --frame-accent: #cd9ce6;
+  --frame-rim: url("/ranked-frames/master-frame.webp");
+  --frame-crest: url("/ranked-frames/master-crest.webp");
+}
+[data-frame-tier="grandmaster"] {
+  --frame-accent: #ed9580;
+  --frame-rim: url("/ranked-frames/grandmaster-frame.webp");
+  --frame-crest: url("/ranked-frames/grandmaster-crest.webp");
+}
+[data-frame-tier="challenger"] {
+  --frame-accent: #a4e8ff;
+  --frame-rim: url("/ranked-frames/challenger-frame.webp");
+  --frame-crest: url("/ranked-frames/challenger-crest.webp");
+}
+
+[data-frame-tier] {
+  --frame-corner: clamp(40px, 5.4vw, 66px);
+  position: relative;
+}
+
+.duel-contender[data-frame-tier] { --frame-corner: clamp(34px, 4.5vw, 51px); }
+
+[data-frame-tier]::before, [data-frame-tier]::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+
+[data-frame-tier]::before {
+  inset: 0;
+  border: var(--frame-corner) solid transparent;
+  border-image: var(--frame-rim) 100 / var(--frame-corner) stretch;
+}
+
+[data-frame-tier]::after {
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(4 * var(--frame-corner));
+  aspect-ratio: 400 / 102;
+  background: var(--frame-crest) top center / contain no-repeat;
+}

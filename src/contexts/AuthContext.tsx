@@ -9,10 +9,12 @@ import {
     GoogleAuthProvider,
     signInWithPopup
 } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
 
 interface AuthContextType {
     currentUser: User | null;
+    isAdmin: boolean;
     loading: boolean;
     login: (email: string, password: string) => Promise<void>;
     loginWithGoogle: () => Promise<void>;
@@ -35,6 +37,7 @@ interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
     const [currentUser, setCurrentUser] = useState<User | null>(null);
+    const [isAdmin, setIsAdmin] = useState(false);
     const [loading, setLoading] = useState(true);
 
     const login = async (email: string, password: string) => {
@@ -53,16 +56,30 @@ export function AuthProvider({ children }: AuthProviderProps) {
     };
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (user) => {
+        let stopRoleCheck: (() => void) | undefined;
+        const unsubscribe = onAuthStateChanged(auth, user => {
+            stopRoleCheck?.();
             setCurrentUser(user);
-            setLoading(false);
-        });
+            setIsAdmin(false);
+            setLoading(Boolean(user));
+            if (!user) return;
 
-        return unsubscribe;
+            stopRoleCheck = onSnapshot(doc(db, 'admins', user.uid), { includeMetadataChanges: true }, snapshot => {
+                if (auth.currentUser?.uid !== user.uid) return;
+                setIsAdmin(!snapshot.metadata.fromCache && snapshot.exists());
+                setLoading(false);
+            }, () => {
+                if (auth.currentUser?.uid !== user.uid) return;
+                setIsAdmin(false);
+                setLoading(false);
+            });
+        });
+        return () => { stopRoleCheck?.(); unsubscribe(); };
     }, []);
 
     const value: AuthContextType = {
         currentUser,
+        isAdmin,
         loading,
         login,
         loginWithGoogle,

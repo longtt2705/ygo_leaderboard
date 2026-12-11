@@ -1,13 +1,18 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { getAllPlayers, createPlayer, updatePlayer, deletePlayer, getAllLocals } from '@/lib/firebaseService';
-import { Player, Local } from '@/types';
-import { getTierFromElo, generateAvatarUrl } from '@/lib/utils';
+import { subscribeToPlayers, getPlayer, getPlayerRating, recalculateRankings, deletePlayer, getAllLocals } from '@/lib/firebaseService';
+import { Player, PlayerDeck, Local } from '@/types';
+import { PLACEMENT_MATCHES } from '@/lib/utils';
+import { PlayerEditConflict, saveAdminPlayer } from '@/lib/saveAdminPlayer';
 import { ArrowLeft, Plus, Edit, Trash2, Search, Users, Save, X } from 'lucide-react';
 import Link from 'next/link';
 import { UniversalImage } from '@/components/UniversalImage';
+import { DeckRosterEditor } from '@/components/DeckRosterEditor';
+import { PlayerBackgroundEditor } from '@/components/PlayerBackgroundEditor';
+import { getPlayerDecks, getPrimaryDeck } from '@/lib/decks';
 import { ImageUpload } from '@/components/ImageUpload';
 
 export default function PlayersManagementPage() {
@@ -20,10 +25,11 @@ export default function PlayersManagementPage() {
 
 interface PlayerFormData {
     name: string;
-    elo: number;
-    wins: number;
-    losses: number;
-    mainDeck: string;
+    elo: string;
+    wins: string;
+    losses: string;
+    decks: PlayerDeck[];
+    backgroundImageUrl: string;
     locals: string[];
     avatar: string;
 }
@@ -34,55 +40,76 @@ function PlayersManagement() {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [showForm, setShowForm] = useState(false);
+    const [showRating, setShowRating] = useState(false);
+    const [originalElo, setOriginalElo] = useState<number>();
+    const [ratingError, setRatingError] = useState(false);
+    const formOpener = useRef<HTMLButtonElement | null>(null);
     const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
     const [formData, setFormData] = useState<PlayerFormData>({
         name: '',
-        elo: 1200,
-        wins: 0,
-        losses: 0,
-        mainDeck: '',
+        elo: '1200',
+        wins: '0',
+        losses: '0',
+        decks: [],
+        backgroundImageUrl: '',
         locals: [],
         avatar: ''
     });
+    const [uploading, setUploading] = useState(false);
     const [formLoading, setFormLoading] = useState(false);
+    const [conflict, setConflict] = useState(false);
+    const [rankError, setRankError] = useState(false);
+    const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
 
     useEffect(() => {
-        loadData();
+        let active = true;
+        const unsubscribe = subscribeToPlayers(roster => {
+            setPlayers(roster);
+            setLoading(false);
+        }, () => { setLoading(false); setError('Could not load players.'); });
+        getAllLocals().then(result => { if (active) setLocals(result); })
+            .catch(() => { if (active) setError('Could not load local tournaments.'); });
+        return () => { active = false; unsubscribe(); };
     }, []);
 
-    const loadData = async () => {
-        try {
-            const [playersData, localsData] = await Promise.all([
-                getAllPlayers(),
-                getAllLocals()
-            ]);
-            setPlayers(playersData);
-            setLocals(localsData);
-        } catch (error) {
-            console.error('Error loading data:', error);
-            setError('Failed to load data');
-        } finally {
-            setLoading(false);
-        }
+    useEffect(() => {
+        if (!showRating || !editingPlayer || originalElo !== undefined) return;
+        let active = true;
+        getPlayerRating(editingPlayer.id).then(rating => {
+            if (!active) return;
+            if (!rating) { setRatingError(true); return; }
+            setOriginalElo(rating.elo);
+            setFormData(prev => ({ ...prev, elo: String(rating.elo) }));
+        }).catch(() => { if (active) setRatingError(true); });
+        return () => { active = false; };
+    }, [showRating, editingPlayer, originalElo]);
+
+    const resetRatingDetails = () => {
+        setShowRating(false);
+        setOriginalElo(undefined);
+        setRatingError(false);
     };
 
     const filteredPlayers = players.filter(player =>
         player.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        player.mainDeck?.toLowerCase().includes(searchTerm.toLowerCase())
+        getPlayerDecks(player).some(deck => deck.archetypeName.toLowerCase().includes(searchTerm.toLowerCase()))
     );
 
     const resetForm = () => {
+        resetRatingDetails();
         setFormData({
             name: '',
-            elo: 1200,
-            wins: 0,
-            losses: 0,
-            mainDeck: '',
+            elo: '1200',
+            wins: '0',
+            losses: '0',
+            decks: [],
+            backgroundImageUrl: '',
             locals: [],
             avatar: ''
         });
+        setConflict(false);
         setEditingPlayer(null);
         setShowForm(false);
         setError('');
@@ -90,86 +117,67 @@ function PlayersManagement() {
     };
 
     const handleEdit = (player: Player) => {
+        resetRatingDetails();
+        setConflict(false);
+        setError('');
         setEditingPlayer(player);
         setFormData({
             name: player.name,
-            elo: player.elo,
-            wins: player.wins,
-            losses: player.losses,
-            mainDeck: player.mainDeck || '',
+            elo: '',
+            wins: String(player.wins),
+            losses: String(player.losses),
+            decks: getPlayerDecks(player),
+            backgroundImageUrl: player.backgroundImageUrl || '',
             locals: player.locals || [],
             avatar: player.avatar
         });
         setShowForm(true);
     };
 
+    const refreshRanks = async () => {
+        setRefreshing(true);
+        try {
+            await recalculateRankings();
+            setRankError(false);
+        } catch {
+            setRankError(true);
+        } finally {
+            setRefreshing(false);
+        }
+    };
+
+    const reloadPlayer = async () => {
+        if (!editingPlayer) return;
+        setFormLoading(true);
+        try {
+            const latest = await getPlayer(editingPlayer.id);
+            if (!latest) throw new Error('This player has been deleted.');
+            handleEdit(latest);
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Could not reload the player.');
+        } finally {
+            setFormLoading(false);
+        }
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-
-        if (!formData.name.trim() || !formData.mainDeck.trim()) {
-            setError('Name and main deck are required');
-            return;
-        }
-
+        if (formLoading || uploading) return;
         try {
             setFormLoading(true);
             setError('');
-
-            const totalMatches = formData.wins + formData.losses;
-            const winRate = totalMatches > 0 ? Math.round((formData.wins / totalMatches) * 100) : 0;
-            const tier = getTierFromElo(formData.elo);
-            const avatar = formData.avatar || generateAvatarUrl(formData.name);
-
-            const basePlayerData = {
-                name: formData.name,
-                avatar,
-                elo: formData.elo,
-                wins: formData.wins,
-                losses: formData.losses,
-                winRate,
-                tier,
-                locals: formData.locals,
-                decks: [{
-                    archetypeId: `archetype-${Date.now()}`,
-                    archetypeName: formData.mainDeck,
-                    isMain: true
-                }],
-                mainDeck: formData.mainDeck,
-                totalMatches,
-                // Preserve existing fields when editing, use defaults for new players
-                streak: editingPlayer ? editingPlayer.streak : 0,
-                peakElo: editingPlayer ? Math.max(editingPlayer.peakElo, formData.elo) : formData.elo,
-                recentMatches: editingPlayer ? editingPlayer.recentMatches : [],
-                rank: editingPlayer ? editingPlayer.rank : 0 // Will be calculated when fetched
-            };
-
-            if (editingPlayer) {
-                // For updating, use Partial<Player>
-                const updateData: Partial<Player> = { ...basePlayerData };
-                
-                // Only include lastSeason fields when editing and they exist to avoid Firestore undefined errors
-                if (editingPlayer.lastSeasonElo !== undefined) {
-                    updateData.lastSeasonElo = editingPlayer.lastSeasonElo;
-                }
-                if (editingPlayer.lastSeasonPeakElo !== undefined) {
-                    updateData.lastSeasonPeakElo = editingPlayer.lastSeasonPeakElo;
-                }
-                if (editingPlayer.lastSeasonRank !== undefined) {
-                    updateData.lastSeasonRank = editingPlayer.lastSeasonRank;
-                }
-                
-                await updatePlayer(editingPlayer.id, updateData);
-                setSuccess('Player updated successfully!');
-            } else {
-                // For creating, use Omit<Player, 'id'>
-                const createData: Omit<Player, 'id'> = basePlayerData;
-                await createPlayer(createData);
-                setSuccess('Player created successfully!');
-            }
-
-            await loadData();
+            const wholeNumber = (value: string) => /^[+-]?\d+$/.test(value.trim()) ? Number(value) : NaN;
+            const ranksChanged = await saveAdminPlayer(editingPlayer, {
+                ...formData,
+                elo: !editingPlayer || originalElo !== undefined ? wholeNumber(formData.elo) : undefined,
+                wins: wholeNumber(formData.wins),
+                losses: wholeNumber(formData.losses),
+            }, originalElo);
             resetForm();
+            setSuccess(editingPlayer ? 'Player updated successfully!' : 'Player created successfully!');
+            if (ranksChanged) await refreshRanks();
         } catch (error) {
+            setConflict(error instanceof PlayerEditConflict);
             setError(error instanceof Error ? error.message : 'Failed to save player');
         } finally {
             setFormLoading(false);
@@ -184,7 +192,7 @@ function PlayersManagement() {
         try {
             await deletePlayer(player.id);
             setSuccess('Player deleted successfully!');
-            await loadData();
+            await refreshRanks();
         } catch (error) {
             setError(error instanceof Error ? error.message : 'Failed to delete player');
         }
@@ -221,8 +229,8 @@ function PlayersManagement() {
                 {/* Header */}
                 <header className="border-b border-slate-700/50 bg-slate-900/50 backdrop-blur-sm">
                     <div className="mx-auto max-w-7xl px-6 py-6">
-                        <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
                                 <Link href="/admin" className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
                                     <ArrowLeft className="h-4 w-4" />
                                     Back to Admin
@@ -234,7 +242,7 @@ function PlayersManagement() {
                                 </h1>
                             </div>
                             <button
-                                onClick={() => setShowForm(true)}
+                                onClick={event => { formOpener.current = event.currentTarget; setShowForm(true); }}
                                 className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors"
                             >
                                 <Plus className="h-4 w-4" />
@@ -253,7 +261,15 @@ function PlayersManagement() {
                         </div>
                     )}
 
-                    {error && (
+                    {rankError && (
+                        <div role="alert" className="mb-6 rounded-lg border border-amber-500/50 p-4 text-amber-200">
+                            The roster change was saved. Standings still need to refresh.
+                            <button type="button" disabled={refreshing} onClick={refreshRanks}
+                                className="ml-2 underline">{refreshing ? 'Refreshing…' : 'Refresh ranks'}</button>
+                        </div>
+                    )}
+
+                    {error && !showForm && (
                         <div className="mb-6 p-4 rounded-lg border border-red-500/50 bg-red-500/10">
                             <p className="text-red-400">{error}</p>
                         </div>
@@ -287,7 +303,7 @@ function PlayersManagement() {
                                     <tr>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Player</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Rank</th>
-                                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">ELO</th>
+                                        <th className="px-6 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">League points</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Record</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Deck</th>
                                         <th className="px-6 py-3 text-left text-xs font-medium text-slate-300 uppercase tracking-wider">Locals</th>
@@ -308,29 +324,31 @@ function PlayersManagement() {
                                                         playerName={player.name}
                                                     />
                                                     <div className="ml-4">
-                                                        <div className="text-sm font-medium text-white">{player.name}</div>
-                                                        <div className="text-sm text-slate-400">{player.tier}</div>
+                                                        <Link href={'/player/' + player.id} className="text-sm font-medium text-white hover:underline">{player.name}</Link>
+                                                        <div className="text-sm text-slate-400">{player.rank ? player.tier : 'Unranked'}</div>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-white">#{player.rank}</td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-white">{player.elo}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-white">{player.rank > 0 ? `#${player.rank}` : `Placement ${player.totalMatches}/${PLACEMENT_MATCHES}`}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-white">{player.rank ? player.lp + ' LP' : '—'}</td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-white">
                                                 {player.wins}W {player.losses}L ({player.winRate}%)
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-300">{player.mainDeck}</td>
+                                            <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-300">{getPrimaryDeck(player)?.archetypeName || '—'}</td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-300">
                                                 {player.locals?.length || 0} locals
                                             </td>
                                             <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                                 <div className="flex items-center gap-2">
                                                     <button
-                                                        onClick={() => handleEdit(player)}
+                                                        aria-label={`Edit ${player.name}`}
+                                                        onClick={event => { formOpener.current = event.currentTarget; handleEdit(player); }}
                                                         className="text-blue-400 hover:text-blue-300 transition-colors"
                                                     >
                                                         <Edit className="h-4 w-4" />
                                                     </button>
                                                     <button
+                                                        aria-label={`Delete ${player.name}`}
                                                         onClick={() => handleDelete(player)}
                                                         className="text-red-400 hover:text-red-300 transition-colors"
                                                     >
@@ -348,29 +366,41 @@ function PlayersManagement() {
             </div>
 
             {/* Player Form Modal */}
-            {showForm && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-slate-800 rounded-2xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+            <Dialog.Root open={showForm} onOpenChange={open => { if (!open && !formLoading && !uploading) resetForm(); }}>
+                <Dialog.Portal>
+                    <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
+                    <Dialog.Content aria-describedby={undefined}
+                        onEscapeKeyDown={event => {
+                            if (event.target instanceof Element && event.target.matches('[role="combobox"][aria-expanded="true"]')) event.preventDefault();
+                        }}
+                        onCloseAutoFocus={event => { event.preventDefault(); formOpener.current?.focus(); }}
+                        className="fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-slate-800 p-6">
                         <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-white">
+                            <Dialog.Title className="text-xl font-bold text-white">
                                 {editingPlayer ? 'Edit Player' : 'Add New Player'}
-                            </h2>
+                            </Dialog.Title>
                             <button
-                                onClick={resetForm}
+                                aria-label="Close player form" onClick={resetForm} disabled={formLoading || uploading}
                                 className="text-slate-400 hover:text-white transition-colors"
                             >
                                 <X className="h-6 w-6" />
                             </button>
                         </div>
 
+                        {error && <p role="alert" className="mb-3 text-sm text-red-300">{error}</p>}
+                        {conflict && (
+                            <button type="button" onClick={reloadPlayer} disabled={formLoading || uploading}
+                                className="mb-4 text-amber-200 underline">Reload player</button>
+                        )}
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label className="block text-sm font-medium text-slate-300 mb-2">
+                                    <label htmlFor="edit-player-name" className="block text-sm font-medium text-slate-300 mb-2">
                                         Name *
                                     </label>
                                     <input
                                         type="text"
+                                        id="edit-player-name"
                                         value={formData.name}
                                         onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
                                         className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none"
@@ -379,59 +409,50 @@ function PlayersManagement() {
                                 </div>
 
                                 <div>
-                                    <label className="block text-sm font-medium text-slate-300 mb-2">
-                                        ELO
-                                    </label>
-                                    <input
-                                        type="number"
-                                        value={formData.elo}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, elo: parseInt(e.target.value) || 1200 }))}
-                                        className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none"
-                                        min="1000"
-                                        max="3000"
-                                    />
+                                    <button type="button" className="text-sm text-amber-200 underline" aria-expanded={showRating}
+                                        onClick={() => { setRatingError(false); setShowRating(open => !open); }}>
+                                        {showRating ? 'Hide Elo details' : 'View Elo details'}
+                                    </button>
+                                    {showRating && (ratingError ? <p role="alert">Could not load Elo details.</p> :
+                                        editingPlayer && originalElo === undefined ? <p role="status">Loading Elo details…</p> :
+                                        <div className="mt-2">
+                                            <label htmlFor="edit-player-elo" className="block text-sm text-slate-300">Elo</label>
+                                            <input id="edit-player-elo" type="number" step="1" required value={formData.elo}
+                                                onChange={e => setFormData(prev => ({ ...prev, elo: e.target.value }))}
+                                                className="w-full rounded-lg border border-slate-600 bg-slate-700/50 px-3 py-2 text-white" />
+                                        </div>)}
                                 </div>
 
                                 <div>
-                                    <label className="block text-sm font-medium text-slate-300 mb-2">
+                                    <label htmlFor="edit-player-wins" className="block text-sm font-medium text-slate-300 mb-2">
                                         Wins
                                     </label>
                                     <input
                                         type="number"
+                                        id="edit-player-wins"
                                         value={formData.wins}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, wins: parseInt(e.target.value) || 0 }))}
+                                        onChange={(e) => setFormData(prev => ({ ...prev, wins: e.target.value }))}
                                         className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none"
-                                        min="0"
+                                        min="0" step="1" required
                                     />
                                 </div>
 
                                 <div>
-                                    <label className="block text-sm font-medium text-slate-300 mb-2">
+                                    <label htmlFor="edit-player-losses" className="block text-sm font-medium text-slate-300 mb-2">
                                         Losses
                                     </label>
                                     <input
                                         type="number"
+                                        id="edit-player-losses"
                                         value={formData.losses}
-                                        onChange={(e) => setFormData(prev => ({ ...prev, losses: parseInt(e.target.value) || 0 }))}
+                                        onChange={(e) => setFormData(prev => ({ ...prev, losses: e.target.value }))}
                                         className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none"
-                                        min="0"
+                                        min="0" step="1" required
                                     />
                                 </div>
                             </div>
 
-                            <div>
-                                <label className="block text-sm font-medium text-slate-300 mb-2">
-                                    Main Deck *
-                                </label>
-                                <input
-                                    type="text"
-                                    value={formData.mainDeck}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, mainDeck: e.target.value }))}
-                                    className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none"
-                                    placeholder="e.g., Blue-Eyes White Dragon"
-                                    required
-                                />
-                            </div>
+                            <DeckRosterEditor decks={formData.decks} onChange={decks => setFormData(prev => ({ ...prev, decks }))} disabled={formLoading || uploading} />
 
                             <div>
                                 <label className="block text-sm font-medium text-slate-300 mb-2">
@@ -440,9 +461,13 @@ function PlayersManagement() {
                                 <ImageUpload
                                     currentImageUrl={formData.avatar}
                                     onImageChange={(imageUrl) => setFormData(prev => ({ ...prev, avatar: imageUrl }))}
+                                    onUploadingChange={setUploading} disabled={uploading || formLoading}
                                     size="md"
                                 />
                             </div>
+
+                            <PlayerBackgroundEditor value={formData.backgroundImageUrl} disabled={uploading || formLoading}
+                                onChange={backgroundImageUrl => setFormData(prev => ({ ...prev, backgroundImageUrl }))} onUploadingChange={setUploading} />
 
                             <div>
                                 <label className="block text-sm font-medium text-slate-300 mb-2">
@@ -466,14 +491,14 @@ function PlayersManagement() {
                             <div className="flex justify-end gap-3 pt-4">
                                 <button
                                     type="button"
-                                    onClick={resetForm}
+                                    onClick={resetForm} disabled={formLoading || uploading}
                                     className="px-4 py-2 text-slate-400 hover:text-white transition-colors"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={formLoading}
+                                    disabled={formLoading || uploading}
                                     className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-600/50 text-white px-4 py-2 rounded-lg transition-colors"
                                 >
                                     <Save className="h-4 w-4" />
@@ -481,9 +506,9 @@ function PlayersManagement() {
                                 </button>
                             </div>
                         </form>
-                    </div>
-                </div>
-            )}
+                    </Dialog.Content>
+                </Dialog.Portal>
+            </Dialog.Root>
         </div>
     );
-} 
+}

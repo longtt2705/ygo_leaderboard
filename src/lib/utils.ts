@@ -6,6 +6,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export { getTierFromElo, PLACEMENT_MATCHES, rankPlayers } from './ladder';
+import { PLACEMENT_MATCHES } from './ladder';
+
+export const PODIUM_SIZE = 3;
+
 // ELO calculation system with bonuses
 export function calculateElo(
   winnerElo: number,
@@ -35,11 +40,11 @@ export function calculateElo(
     kFactor * (0 - expectedLoser);
 
   // Placement match multipliers
-  if (winnerMatchesPlayed < 5) {
+  if (winnerMatchesPlayed < PLACEMENT_MATCHES) {
     baseWinnerChange *= 5;
   }
 
-  if (loserMatchesPlayed < 5) {
+  if (loserMatchesPlayed < PLACEMENT_MATCHES) {
     baseLoserChange *= 2;
   }
 
@@ -118,26 +123,29 @@ export function calculateElo(
   return {
     newWinnerElo,
     newLoserElo,
-    eloChange: totalWinnerChange,
+    eloChange: newWinnerElo - winnerElo,
     dominantWinBonus,
     streakBonus,
     bountyBonus
   };
 }
 
-// Determine tier based on ELO
-export function getTierFromElo(elo: number): PlayerTier {
-  if (elo >= 2400) return PlayerTier.CHALLENGER;  // 2400+ YP
-  if (elo >= 2200) return PlayerTier.GRANDMASTER; // 2200-2399 YP
-  if (elo >= 2000) return PlayerTier.MASTER;      // 2000-2199 YP
-  if (elo >= 1800) return PlayerTier.DIAMOND;     // 1800-1999 YP
-  if (elo >= 1700) return PlayerTier.EMERALD;     // 1700-1799 YP
-  if (elo >= 1600) return PlayerTier.PLATINUM;    // 1600-1699 YP
-  if (elo >= 1400) return PlayerTier.GOLD;        // 1400-1599 YP
-  if (elo >= 1200) return PlayerTier.SILVER;      // 1200-1399 YP
-  if (elo >= 1000) return PlayerTier.BRONZE;      // 1000-1199 YP
-  if (elo >= 800) return PlayerTier.IRON;         // 800-999 YP
-  return PlayerTier.WOOD;                         // <800 YP
+export function getRankedTier(player: Pick<Player, 'rank' | 'tier'>) {
+  return player.rank > 0 ? player.tier : undefined;
+}
+
+const winRateThresholds = [90, 80, 70, 60] as const;
+
+export function getWinRateTier({ wins, losses, winRate }: Pick<Player, 'wins' | 'losses' | 'winRate'>) {
+  if (!(wins > 0)) return undefined;
+  // A rounded percentage can display as 100 even when the player has a loss.
+  if (winRate === 100 && losses === 0) return 100;
+  return winRateThresholds.find(threshold => winRate >= threshold);
+}
+
+export function getSeasonFrameTier(player: Pick<Player, 'lastSeasonTier'>) {
+  const tier = player.lastSeasonTier;
+  return tier === PlayerTier.WOOD ? undefined : tier;
 }
 
 // Get tier color
@@ -208,7 +216,8 @@ export function generateAvatarUrl(playerId: string): string {
 
 // Generate a data URL for a default avatar (no external dependencies)
 export function generateDefaultAvatar(name: string, size: number = 150): string {
-  const initial = name.charAt(0).toUpperCase();
+  // Encode the initial as an XML character reference so btoa also supports Vietnamese names.
+  const initial = Array.from(name.trim())[0]?.toUpperCase().codePointAt(0) ?? 63;
   const colors = [
     '#3B82F6', // blue
     '#8B5CF6', // purple
@@ -220,14 +229,14 @@ export function generateDefaultAvatar(name: string, size: number = 150): string 
     '#F97316', // orange
   ];
 
-  const colorIndex = name.charCodeAt(0) % colors.length;
+  const colorIndex = initial % colors.length;
   const bgColor = colors[colorIndex];
 
   const svg = `
     <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">
       <rect width="${size}" height="${size}" fill="${bgColor}" rx="${size / 8}"/>
       <text x="50%" y="50%" text-anchor="middle" dy="0.35em" fill="white" font-family="system-ui, -apple-system, sans-serif" font-size="${size * 0.4}" font-weight="600">
-        ${initial}
+        &#${initial};
       </text>
     </svg>
   `;
@@ -241,16 +250,6 @@ export function getReliableAvatarUrl(avatar: string | undefined, name: string, s
     return avatar;
   }
   return generateDefaultAvatar(name, size);
-}
-
-// Sort players by ELO (descending) and assign ranks
-export function rankPlayers(players: Player[]): Player[] {
-  return players
-    .sort((a, b) => b.elo - a.elo)
-    .map((player, index) => ({
-      ...player,
-      rank: index + 1,
-    }));
 }
 
 // Get recent match trend (for streak visualization)

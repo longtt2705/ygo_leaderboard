@@ -1,0 +1,236 @@
+.duel-podium, .duel-contenders {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.duel-podium-card {
+  --medal-light: #ffe6a2;
+  --medal-mid: #d6ad62;
+  --medal-dark: #9c7439;
+  --podium-inset: clamp(16px, 2vw, 28px);
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.duel-podium-face {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  background: #17212d;
+}
+
+.duel-podium-card[data-place="2"] {
+  --medal-light: #e6f0f9;
+  --medal-mid: #b4c4d1;
+  --medal-dark: #728596;
+}
+
+.duel-podium-card[data-place="3"] {
+  --medal-light: #f8ceb1;
+  --medal-mid: #cc956f;
+  --medal-dark: #996746;
+}
+
+.duel-champion { min-height: 335px; }
+.duel-contender { --podium-inset: 20px; min-height: 205px; }
+
+.duel-podium-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+}
+.duel-champion .duel-artwork { object-position: center 37%; }
+.duel-contender .duel-artwork { object-position: center 38%; }
+.duel-contender img[data-field-art] { transform: scale(1.8); }
+.duel-contender[data-place="2"] img[data-field-art] { transform-origin: 10% 10%; }
+.duel-contender[data-place="3"] img[data-field-art] { transform-origin: 55% 95%; }
+
+.duel-podium-card[data-streak-fire] {
+  overflow: visible;
+  --rim-glow: drop-shadow(0 0 1px var(--streak-ink)) drop-shadow(0 0 4px var(--streak-fire))
+    drop-shadow(0 0 8px color-mix(in srgb, var(--streak-fire) 55%, transparent));
+}
+.duel-podium-card::before { filter: var(--rim-glow, none); }
+.duel-podium-card:hover::before { filter: brightness(1.12) var(--rim-glow,); }
+.duel-podium-card:hover::after { filter: brightness(1.12); }
+
+.duel-podium-topline {
+  flex: 1;
+  padding-inline: var(--podium-inset);
+}
+.duel-place-ribbon {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  flex: none;
+  width: 46px;
+  min-width: max-content;
+  padding: 12px 5px 14px;
+  clip-path: polygon(0 0, 100% 0, 100% 84%, 50% 100%, 0 84%);
+  background: linear-gradient(115deg, var(--medal-dark), var(--medal-light) 39%, var(--medal-mid) 62%, var(--medal-dark));
+  color: #202229;
+  line-height: 1;
+}
+.duel-place-ribbon::before {
+  content: '';
+  position: absolute;
+  inset: 0 3px;
+  border-inline: 1px solid #47392066;
+}
+.duel-place-number {
+  display: flex;
+  align-items: baseline;
+  gap: 1px;
+  font-size: 1.65rem;
+  font-weight: 780;
+  letter-spacing: -.065em;
+  text-shadow: 0 1px #ffffff80;
+}
+.duel-place-number small { font-size: .72rem; }
+.duel-champion .duel-place-ribbon { width: 66px; padding-block: 20px 17px; gap: 3px; }
+.duel-champion .duel-place-ribbon::before {
+  inset: 0 3px 3px;
+  clip-path: inherit;
+  border: 1px solid #836331;
+  background: linear-gradient(110deg, #15212b, #303847 52%, #111b29);
+}
+.duel-champion-crown { position: relative; width: 50px; height: auto; filter: drop-shadow(0 2px 2px #070a10); }
+.duel-champion .duel-place-number { position: relative; color: #ffe3a0; font-size: 1.75rem; text-shadow: 0 1px #0c111b; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .duel-contender .duel-place-ribbon::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 33%, #fff9 50%, transparent 67%);
+    transform: translateX(-110%);
+    animation: podium-medal-glint 1.2s ease-out .3s;
+  }
+  .duel-contender:is(:hover, :focus-visible) .duel-place-ribbon::after {
+    transform: translateX(110%);
+    transition: transform .85s ease;
+  }
+  @keyframes podium-medal-glint {
+    from { transform: translateX(-110%); }
+    to { transform: translateX(110%); }
+  }
+}
+.duel-podium-details {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.duel-podium-details::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -3rem 0 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 50% at left center, #06101cba, transparent),
+    linear-gradient(to bottom, transparent, #0813208f 38%, #08121ee6 78%, #070e18fa);
+}
+.duel-podium-identity {
+  --avatar-size: 54px;
+  display: flex;
+  align-items: center;
+  padding: 10px var(--podium-inset) 15px;
+  gap: 3px;
+  text-shadow: 0 2px 6px #030914;
+}
+.duel-podium-identity .duel-avatar {
+  --avatar-size: inherit;
+  filter: drop-shadow(0 2px 3px #030914);
+}
+.duel-podium-identity .duel-avatar:not([data-frame]) { width: var(--avatar-size); }
+.duel-podium-name {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+/* These two frames extend above the portrait. Center the labels on the face. */
+.duel-avatar[data-frame=challenger] + .duel-podium-name { padding-block-start: calc(.58 * var(--avatar-size)); }
+.duel-avatar[data-frame=grandmaster] + .duel-podium-name { padding-block-start: calc(.24 * var(--avatar-size)); }
+.duel-champion .duel-podium-identity { --avatar-size: clamp(78px, 7.8vw, 110px); padding-block: 24px 22px; }
+.duel-podium-name h2 { overflow-wrap: anywhere; }
+.duel-champion .duel-heading { font-size: clamp(2.4rem, 4vw, 3.8rem); }
+.duel-contender .duel-heading { font-size: clamp(1.4rem, 2vw, 1.95rem); }
+.duel-champion .duel-tier { --crest-width: 38px; }
+.duel-contender .duel-tier { --crest-width: 29px; }
+.duel-podium-footer {
+  /* Keep the footer text above the ranked frame's bottom corners. */
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24%;
+  gap: 10px 16px;
+  align-items: center;
+  margin: 0 var(--podium-inset);
+  padding: 12px 0 clamp(20px, 2vw, 28px);
+  border-top: 1px solid #b8c8d040;
+}
+.duel-podium-stats { display: flex; flex-wrap: wrap; gap: 6px 8px; max-width: 31rem; }
+.duel-podium-stats > div { flex: 1 1 0; white-space: nowrap; }
+.duel-podium-stats dt { margin-bottom: 3px; color: #c8d2dc; font-size: .75rem; line-height: 1.2; }
+.duel-podium-stats dd { color: #f7f3e8; font-size: 1rem; font-variant-numeric: tabular-nums; font-weight: 670; letter-spacing: -.035em; line-height: 1.2; }
+.duel-podium-stats .duel-podium-points { color: var(--duel-gold); }
+.duel-podium-stats dd small { font-size: .64rem; }
+.duel-champion .duel-podium-stats dd { font-size: clamp(1.25rem, 2vw, 1.65rem); }
+.duel-champion .duel-podium-stats dd small { font-size: .72rem; }
+.duel-podium-stats .duel-streak { gap: .16em; font: inherit; vertical-align: top; }
+.duel-podium-stats .duel-streak.duel-loss { color: #e3b8b7; }
+.duel-podium-stats .duel-streak-flame { width: .85em; height: 1em; }
+.duel-streak-unit { font-size: .78em; font-weight: 550; letter-spacing: normal; }
+.duel-podium-deck {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-inline-start: auto;
+  min-width: 0;
+  max-width: 100%;
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: #f1ebdc;
+  font-size: .85rem;
+  font-weight: 550;
+}
+.duel-podium-deck svg { flex: none; color: var(--medal-light); }
+
+@container (max-width: 27rem) {
+  .duel-podium-footer { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 21rem) {
+  .duel-champion .duel-podium-stats dd { font-size: 1rem; }
+}
+
+@media (min-width: 900px) {
+  .duel-podium:has(.duel-contenders) { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+}
+@media (min-width: 620px) and (max-width: 899px) {
+  .duel-contenders { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}
+@media (max-width: 619px) {
+  .duel-champion { min-height: 316px; }
+  .duel-contender { --podium-inset: 16px; min-height: 195px; }
+  .duel-place-ribbon { width: 40px; }
+  .duel-champion .duel-place-ribbon { width: 54px; padding-block: 13px 14px; }
+  .duel-champion-crown { width: 41px; }
+  .duel-champion .duel-place-number { font-size: 1.45rem; }
+  .duel-champion .duel-podium-identity { --avatar-size: clamp(60px, 16vw, 83px); padding-block: 12px 15px; }
+  .duel-champion .duel-heading { font-size: clamp(1.9rem, 8vw, 2.8rem); }
+  .duel-contender .duel-podium-identity { padding-block: 8px 10px; }
+  .duel-podium-footer { padding-top: 10px; }
+}

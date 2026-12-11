@@ -1,5 +1,8 @@
+import Link from 'next/link';
 import { getAllPlayers } from '@/lib/firebaseService';
 import { Player } from '@/types';
+
+export const dynamic = 'force-dynamic';
 
 export default async function DebugPage() {
     let players: Player[] = [];
@@ -35,12 +38,12 @@ export default async function DebugPage() {
                                     <span className="text-slate-400 text-sm font-mono">{player.id}</span>
                                 </div>
                                 <div className="text-sm text-slate-400">
-                                    Rank #{player.rank} • {player.elo} YP • {player.wins}W {player.losses}L
+                                    {player.rank ? `#${player.rank} · ${player.tier} · ${player.lp} LP` : 'Placement'} • {player.wins}W {player.losses}L
                                 </div>
                                 <div className="text-xs text-blue-400 mt-1">
-                                    <a href={`/player/${player.id}`} className="hover:underline">
+                                    <Link href={`/player/${player.id}`} className="hover:underline">
                                         /player/{player.id}
-                                    </a>
+                                    </Link>
                                 </div>
                             </div>
                         ))}
@@ -49,9 +52,9 @@ export default async function DebugPage() {
             </div>
 
             <div className="mt-6">
-                <a href="/admin" className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">
-                    Go to Admin (Seed Database)
-                </a>
+                <Link href="/" className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">
+                    Back to leaderboard
+                </Link>
             </div>
         </div>
     );

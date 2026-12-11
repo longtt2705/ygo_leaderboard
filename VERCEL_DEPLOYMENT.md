@@ -32,19 +32,7 @@ NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=yugioh_archetypes
 
 ### 2. Check Firebase Security Rules
 
-In Firebase Console → Firestore Database → Rules, ensure you have:
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // Allow authenticated users to read/write
-    match /{document=**} {
-      allow read, write: if request.auth != null;
-    }
-  }
-}
-```
+Deploy the repository's Firestore rules and indexes to the Firebase project used by Vercel. Designate organizers by their Firebase Auth UID and convert existing records using the [Firebase setup guide](FIREBASE_SETUP.md). Keep Admin SDK credentials in the operator environment.
 
 ### 3. Verify Firebase Project Settings
 
@@ -53,40 +41,9 @@ service cloud.firestore {
 3. Ensure your domain is added to "Authorized domains"
 4. Add your Vercel domain: `your-app.vercel.app`
 
-### 4. Test Environment Variables
+### 4. Verify the deployment configuration
 
-Add this debug page to check if variables are loaded:
-
-Create `/src/app/debug-env/page.tsx`:
-
-```typescript
-'use client';
-
-export default function DebugEnvPage() {
-    const envVars = {
-        FIREBASE_API_KEY: process.env.NEXT_PUBLIC_FIREBASE_API_KEY ? '✅ Set' : '❌ Missing',
-        FIREBASE_AUTH_DOMAIN: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ? '✅ Set' : '❌ Missing',
-        FIREBASE_PROJECT_ID: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID ? '✅ Set' : '❌ Missing',
-        FIREBASE_STORAGE_BUCKET: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ? '✅ Set' : '❌ Missing',
-        FIREBASE_MESSAGING_SENDER_ID: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID ? '✅ Set' : '❌ Missing',
-        FIREBASE_APP_ID: process.env.NEXT_PUBLIC_FIREBASE_APP_ID ? '✅ Set' : '❌ Missing',
-    };
-
-    return (
-        <div className="p-8">
-            <h1 className="text-2xl font-bold mb-4">Environment Variables Debug</h1>
-            <div className="space-y-2">
-                {Object.entries(envVars).map(([key, status]) => (
-                    <div key={key} className="flex justify-between">
-                        <span>{key}:</span>
-                        <span>{status}</span>
-                    </div>
-                ))}
-            </div>
-        </div>
-    );
-}
-```
+In the Vercel project's environment settings, confirm that the Firebase variables listed above are assigned to the environment you deployed. Redeploy after changing them so Next.js can include the public configuration in the client build.
 
 ### 5. Add Error Logging
 
@@ -145,7 +102,7 @@ Add to `vercel.json` in your project root:
 ### 8. Test the Fix
 
 1. Deploy your changes to Vercel
-2. Visit `/debug-env` to verify environment variables
+2. Verify the target environment in the Vercel project settings
 3. Try the sync operation from `/admin`
 4. Check Vercel function logs for any errors
 
@@ -165,7 +122,7 @@ Add to `vercel.json` in your project root:
 
 ## Debugging Steps
 
-1. **Check Environment Variables**: Visit `/debug-env` on your deployed site
+1. **Check Environment Variables**: Check the environment assigned to the deployment in Vercel
 2. **Check Firebase Console**: Look for authentication and database activity
 3. **Check Vercel Logs**: Look for function execution logs and errors
 4. **Test Locally**: Ensure sync works with production Firebase config locally

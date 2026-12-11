@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { seedDatabase } from '@/lib/seedData';
-import { syncPlayerStats, createSnapshot, resetAllPlayersToDefault, startNewSeason, getAllPlayers, getAllMatches } from '@/lib/firebaseService';
+import { syncPlayerStats, createSnapshot, resetAllPlayersToDefault, startNewSeason, getCurrentSeasonDetails, SeasonStartRequired } from '@/lib/firebaseService';
 import { Database, Users, Swords, MapPin, Plus, Loader2, RefreshCw, Camera, X, Save, RotateCcw, Play } from 'lucide-react';
 import Link from 'next/link';
 
@@ -19,6 +19,10 @@ function AdminDashboard() {
     const [seeding, setSeeding] = useState(false);
     const [seedResult, setSeedResult] = useState<string>('');
     const [syncing, setSyncing] = useState(false);
+    const [needsSeasonStart, setNeedsSeasonStart] = useState(false);
+    const [legacySeasonStart, setLegacySeasonStart] = useState('');
+    const [archiveStart, setArchiveStart] = useState('');
+    const [knownStart, setKnownStart] = useState<Date | null>(null);
     const [syncResult, setSyncResult] = useState<string>('');
     const [creatingSnapshot, setCreatingSnapshot] = useState(false);
     const [snapshotResult, setSnapshotResult] = useState<string>('');
@@ -42,8 +46,7 @@ function AdminDashboard() {
     const [currentSeasonStats, setCurrentSeasonStats] = useState<{
         totalPlayers: number;
         totalMatches: number;
-        topElo: number;
-        avgElo: number;
+        allTime: boolean;
     } | null>(null);
 
     const handleSeedDatabase = async () => {
@@ -63,9 +66,11 @@ function AdminDashboard() {
         try {
             setSyncing(true);
             setSyncResult('');
-            await syncPlayerStats();
+            await syncPlayerStats(needsSeasonStart && legacySeasonStart ? new Date(legacySeasonStart) : undefined);
+            setNeedsSeasonStart(false);
             setSyncResult('Player stats synced successfully! All rankings and statistics updated.');
         } catch (error) {
+            if (error instanceof SeasonStartRequired) setNeedsSeasonStart(true);
             setSyncResult(`Error syncing stats: ${error instanceof Error ? error.message : 'Unknown error'}`);
         } finally {
             setSyncing(false);
@@ -80,11 +85,11 @@ function AdminDashboard() {
             return;
         }
 
-        const startDate = new Date(snapshotFormData.startDate);
-        const endDate = new Date(snapshotFormData.endDate);
+        const startDate = new Date(`${snapshotFormData.startDate}T00:00:00`);
+        const endDate = new Date(`${snapshotFormData.endDate}T23:59:59.999`);
 
         if (startDate >= endDate) {
-            setSnapshotResult('End date must be after start date');
+            setSnapshotResult('End date must be on or after the start date');
             return;
         }
 
@@ -120,7 +125,7 @@ function AdminDashboard() {
             setResetResult('');
 
             await resetAllPlayersToDefault();
-            setResetResult('All players have been reset to default values successfully! ELO: 1200, Wins: 0, Losses: 0, Streak: 0');
+            setResetResult('All players have been reset to default values successfully! Placement matches, 0 wins, 0 losses and no streak');
             setShowResetConfirm(false);
         } catch (error) {
             setResetResult(`Error resetting players: ${error instanceof Error ? error.message : 'Unknown error'}`);
@@ -132,17 +137,12 @@ function AdminDashboard() {
     const handleShowSeasonConfirm = async () => {
         try {
             // Load current season stats before showing the confirmation
-            const [players, matches] = await Promise.all([
-                getAllPlayers(),
-                getAllMatches()
-            ]);
+            const { players, matchCount: totalMatches, allTime, startDate } = await getCurrentSeasonDetails();
+            const totalPlayers = players.length;
+            setKnownStart(startDate);
+            setArchiveStart('');
 
-            const totalPlayers = players.length || 0;
-            const totalMatches = matches.length || 0;
-            const topElo = totalPlayers > 0 ? Math.max(...players.map(p => p.elo)) : 0;
-            const avgElo = totalPlayers > 0 ? Math.round(players.reduce((sum, p) => sum + p.elo, 0) / totalPlayers) : 0;
-
-            setCurrentSeasonStats({ totalPlayers, totalMatches, topElo, avgElo });
+            setCurrentSeasonStats({ totalPlayers, totalMatches, allTime });
 
             // Set default season name
             const now = new Date();
@@ -162,33 +162,17 @@ function AdminDashboard() {
             setStartingSeason(true);
             setSeasonResult('');
 
-            let snapshotId = '';
-
-            // Step 1: Create snapshot if enabled
-            if (seasonFormData.createSnapshot) {
-                setSeasonResult('Creating season snapshot...');
-
-                const now = new Date();
-                const threeMonthsAgo = new Date(now);
-                threeMonthsAgo.setMonth(now.getMonth() - 3);
-
-                snapshotId = await createSnapshot({
-                    name: seasonFormData.seasonName || 'Season Snapshot',
-                    startDate: threeMonthsAgo,
-                    endDate: now
-                });
-
-                setSeasonResult(`Snapshot created (ID: ${snapshotId}). Now resetting season...`);
-            }
-
-            // Step 2: Start new season (saves last season data and resets)
-            await startNewSeason();
+            const { snapshotId } = await startNewSeason({
+                seasonName: seasonFormData.seasonName,
+                startDate: knownStart ?? (archiveStart ? new Date(archiveStart) : undefined),
+                preservePeakElo: seasonFormData.preservePeakElo,
+            }, seasonFormData.createSnapshot);
 
             // Prepare success message
             let successMessage = `✅ New season "${seasonFormData.seasonName}" started successfully!\n\n`;
             successMessage += `📊 Changes:\n`;
             successMessage += `• Current stats saved as "Last Season" data\n`;
-            successMessage += `• All players reset to 1200 ELO (Silver tier)\n`;
+            successMessage += `• All players start placement matches again\n`;
             successMessage += `• Win/loss records reset to 0\n`;
             successMessage += `• Win streaks reset to 0\n`;
             if (seasonFormData.createSnapshot) {
@@ -280,12 +264,17 @@ function AdminDashboard() {
                                 <div className="p-4 bg-slate-700/30 rounded-lg border border-slate-600/50">
                                     <h3 className="font-semibold text-white mb-2">Sync Player Stats</h3>
                                     <p className="text-slate-400 text-sm mb-4">
-                                        Recalculate all player statistics and rankings based on actual match history.
+                                        Rebuild this season’s wins, losses, streaks and ranks from recorded matches.
                                         Use this if the leaderboard seems out of sync.
                                     </p>
+                                    {needsSeasonStart && <label className="mb-3 block text-sm text-slate-200">
+                                        Current season started at (local time)
+                                        <input className="ml-2 rounded bg-slate-900 p-2 text-white" type="datetime-local"
+                                            value={legacySeasonStart} onChange={event => setLegacySeasonStart(event.target.value)} />
+                                    </label>}
                                     <button
                                         onClick={handleSyncStats}
-                                        disabled={syncing}
+                                        disabled={syncing || (needsSeasonStart && !legacySeasonStart)}
                                         className="flex items-center gap-2 bg-green-600 hover:bg-green-700 disabled:bg-green-600/50 text-white px-4 py-2 rounded-lg transition-colors"
                                     >
                                         {syncing ? (
@@ -348,7 +337,7 @@ function AdminDashboard() {
                                 <div className="p-4 bg-slate-700/30 rounded-lg border border-slate-600/50">
                                     <h3 className="font-semibold text-white mb-2">Reset All Players</h3>
                                     <p className="text-slate-400 text-sm mb-4">
-                                        Reset all players to default values: ELO 1200, 0 wins/losses, 0 streak, Silver tier.
+                                        Reset all players to default values: 0 wins, 0 losses, no streak and fresh placements.
                                         <span className="block mt-1 text-red-400 font-medium">⚠️ This action cannot be undone!</span>
                                     </p>
                                     <button
@@ -456,8 +445,8 @@ function AdminDashboard() {
                                     className="p-6 bg-slate-700/30 rounded-lg border border-slate-600/50 hover:border-slate-500/50 transition-colors group"
                                 >
                                     <Database className="h-8 w-8 text-orange-400 mb-3 group-hover:scale-110 transition-transform" />
-                                    <h3 className="font-semibold text-white mb-1">Add Archetype</h3>
-                                    <p className="text-slate-400 text-sm">Create a new deck archetype</p>
+                                    <h3 className="font-semibold text-white mb-1">Deck Archetypes</h3>
+                                    <p className="text-slate-400 text-sm">Manage deck names and default artwork</p>
                                 </Link>
 
                                 <Link
@@ -532,7 +521,7 @@ function AdminDashboard() {
                             <div className="text-xs text-slate-400 bg-slate-700/30 p-3 rounded-lg">
                                 <p className="mb-1"><strong>Note:</strong> This will capture the current state of all players including:</p>
                                 <ul className="list-disc list-inside space-y-1">
-                                    <li>Current ELO ratings and tiers</li>
+                                    <li>Final standings and league points</li>
                                     <li>Win/loss records and statistics</li>
                                     <li>Recent match history</li>
                                     <li>Leaderboard metadata</li>
@@ -579,12 +568,11 @@ function AdminDashboard() {
                             <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4">
                                 <h3 className="text-red-400 font-semibold mb-2">This will reset ALL players to:</h3>
                                 <ul className="text-sm text-slate-300 space-y-1">
-                                    <li>• ELO: 1200 (Silver tier)</li>
+                                    <li>• League points reset for placements</li>
                                     <li>• Wins: 0</li>
                                     <li>• Losses: 0</li>
                                     <li>• Win Rate: 0%</li>
                                     <li>• Win Streak: 0</li>
-                                    <li>• Peak ELO: 1200</li>
                                     <li>• Recent matches: cleared</li>
                                 </ul>
                             </div>
@@ -655,15 +643,7 @@ function AdminDashboard() {
                                         </div>
                                         <div>
                                             <span className="text-slate-400">Total Matches:</span>
-                                            <span className="text-white font-medium ml-2">{currentSeasonStats.totalMatches}</span>
-                                        </div>
-                                        <div>
-                                            <span className="text-slate-400">Top ELO:</span>
-                                            <span className="text-white font-medium ml-2">{currentSeasonStats.topElo}</span>
-                                        </div>
-                                        <div>
-                                            <span className="text-slate-400">Average ELO:</span>
-                                            <span className="text-white font-medium ml-2">{currentSeasonStats.avgElo}</span>
+                                            <span className="text-white font-medium ml-2">{currentSeasonStats.totalMatches}{currentSeasonStats.allTime ? ' (all time)' : ''}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -674,12 +654,12 @@ function AdminDashboard() {
                                 <h3 className="text-white font-semibold mb-3">⚙️ Season Configuration</h3>
                                 <div className="space-y-3">
                                     <div>
-                                        <label className="block text-sm font-medium text-slate-300 mb-2">
-                                            Season Name *
+                                        <label htmlFor="new-season-name" className="block text-sm font-medium text-slate-300 mb-2">
+                                            New season name *
                                         </label>
                                         <input
                                             type="text"
-                                            value={seasonFormData.seasonName}
+                                            id="new-season-name" value={seasonFormData.seasonName}
                                             onChange={(e) => setSeasonFormData(prev => ({ ...prev, seasonName: e.target.value }))}
                                             className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none"
                                             placeholder="e.g., Winter Championship 2024"
@@ -700,6 +680,11 @@ function AdminDashboard() {
                                         </label>
                                     </div>
 
+                                    {seasonFormData.createSnapshot && !knownStart && <label className="block text-sm text-slate-200">
+                                        Season being archived started at (local time)
+                                        <input className="mt-2 block rounded bg-slate-900 p-2 text-white" type="datetime-local"
+                                            value={archiveStart} onChange={event => setArchiveStart(event.target.value)} />
+                                    </label>}
                                     <div className="flex items-center gap-3">
                                         <input
                                             type="checkbox"
@@ -720,12 +705,12 @@ function AdminDashboard() {
                                 <h3 className="text-blue-400 font-semibold mb-2">📋 What will happen:</h3>
                                 <ul className="text-sm text-slate-300 space-y-1">
                                     {seasonFormData.createSnapshot && (
-                                        <li>• 📸 Create snapshot: &quot;{seasonFormData.seasonName || 'Season Snapshot'}&quot;</li>
+                                        <li>• Archive the outgoing season under its current name or season number</li>
                                     )}
                                     <li>• 💾 Save current stats as &quot;Last Season&quot; data</li>
-                                    <li>• 🔄 Reset all players to 1200 ELO (Silver tier)</li>
+                                    <li>• 🔄 Start fresh placement matches for all players</li>
                                     <li>• 📊 Reset wins/losses/streaks to 0</li>
-                                    <li>• 🗑️ Clear recent matches history</li>
+                                    <li>• Reset recent form for the new season</li>
                                 </ul>
                             </div>
 
@@ -734,7 +719,8 @@ function AdminDashboard() {
                                 <ul className="text-sm text-slate-300 space-y-1">
                                     <li>• Name, avatar, and deck information</li>
                                     <li>• Local affiliations</li>
-                                    <li>• Last season ELO, Peak ELO, and Rank</li>
+                                    <li>• Recorded match history</li>
+                                    <li>• Last season tier and leaderboard position</li>
                                 </ul>
                             </div>
 
@@ -758,7 +744,7 @@ function AdminDashboard() {
                             </button>
                             <button
                                 onClick={handleStartNewSeason}
-                                disabled={startingSeason || !seasonFormData.seasonName.trim()}
+                                disabled={startingSeason || !seasonFormData.seasonName.trim() || (seasonFormData.createSnapshot && !knownStart && !archiveStart)}
                                 className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-600/50 text-white px-4 py-2 rounded-lg transition-colors"
                             >
                                 <Play className="h-4 w-4" />
@@ -770,4 +756,4 @@ function AdminDashboard() {
             )}
         </div>
     );
-} 
+}

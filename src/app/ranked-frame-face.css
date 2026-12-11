@@ -1,0 +1,70 @@
+/* The rim has 100px nine-slice corners. Each contour crosses the opaque
+   metal, so the card face fills the opening without covering the cutouts. */
+[data-frame-tier] {
+  --rim-pixel: calc(var(--frame-corner) / 100);
+  --frame-rail-top: calc(20 * var(--rim-pixel));
+  --rim-shoulder: calc(10 * var(--rim-pixel));
+  --rim-waist: calc(7.5 * var(--rim-pixel));
+  --rim-heel: calc(10 * var(--rim-pixel));
+}
+
+[data-frame-tier="wood"] { --frame-rail-top: calc(11 * var(--rim-pixel)); }
+[data-frame-tier="iron"] {
+  --frame-rail-top: calc(17 * var(--rim-pixel));
+  --rim-waist: calc(8 * var(--rim-pixel));
+}
+[data-frame-tier="bronze"] { --frame-rail-top: calc(18 * var(--rim-pixel)); }
+[data-frame-tier="platinum"] {
+  --frame-rail-top: calc(25 * var(--rim-pixel));
+  --rim-shoulder: calc(12 * var(--rim-pixel));
+  --rim-heel: calc(16 * var(--rim-pixel));
+}
+[data-frame-tier="emerald"] {
+  --frame-rail-top: calc(31 * var(--rim-pixel));
+  --rim-waist: calc(6.5 * var(--rim-pixel));
+  --rim-heel: calc(12 * var(--rim-pixel));
+}
+[data-frame-tier="diamond"] {
+  --frame-rail-top: calc(25 * var(--rim-pixel));
+  --rim-shoulder: calc(13 * var(--rim-pixel));
+  --rim-waist: calc(8 * var(--rim-pixel));
+  --rim-heel: calc(18 * var(--rim-pixel));
+}
+:is([data-frame-tier="master"], [data-frame-tier="grandmaster"], [data-frame-tier="challenger"]) {
+  --rim-shoulder: calc(16 * var(--rim-pixel));
+  --rim-waist: calc(8 * var(--rim-pixel));
+  --rim-heel: calc(19 * var(--rim-pixel));
+}
+[data-frame-tier="master"] { --frame-rail-top: calc(26 * var(--rim-pixel)); }
+[data-frame-tier="grandmaster"] { --frame-rail-top: calc(23 * var(--rim-pixel)); }
+[data-frame-tier="challenger"] {
+  --frame-rail-top: calc(22 * var(--rim-pixel));
+  --rim-heel: calc(20 * var(--rim-pixel));
+}
+
+[data-frame-tier] > .ranked-frame-face {
+  --rim-cap: calc(24 * var(--rim-pixel));
+  --shoulder-y: calc(40 * var(--rim-pixel));
+  --upper-waist-y: calc(90 * var(--rim-pixel));
+  --lower-waist-y: calc(100% - 85 * var(--rim-pixel));
+  --heel-y: calc(100% - 24 * var(--rim-pixel));
+  --sole-y: calc(100% - 6 * var(--rim-pixel));
+  clip-path: polygon(
+    var(--rim-cap) var(--frame-rail-top),
+    calc(100% - var(--rim-cap)) var(--frame-rail-top),
+    calc(100% - var(--rim-shoulder)) var(--shoulder-y),
+    calc(100% - var(--rim-waist)) var(--upper-waist-y),
+    calc(100% - var(--rim-waist)) var(--lower-waist-y),
+    calc(100% - var(--rim-heel)) var(--heel-y),
+    calc(100% - var(--rim-heel)) var(--sole-y),
+    var(--rim-heel) var(--sole-y),
+    var(--rim-heel) var(--heel-y),
+    var(--rim-waist) var(--lower-waist-y),
+    var(--rim-waist) var(--upper-waist-y),
+    var(--rim-shoulder) var(--shoulder-y)
+  );
+}
+
+[data-frame-tier="wood"] > .ranked-frame-face {
+  clip-path: inset(var(--frame-rail-top) calc(8 * var(--rim-pixel)) calc(10 * var(--rim-pixel)));
+}

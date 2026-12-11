@@ -1,0 +1,53 @@
+.navInner {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 32px);
+  min-height: 64px;
+}
+
+.counter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding-inline: 13px;
+  border: 1px solid #74603e;
+  border-radius: 6px;
+  background: #29261f;
+  color: #f5dfb1;
+  font-size: .85rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.counter svg { flex: none; color: var(--duel-gold); }
+.counter:hover { background: #393125; border-color: #ac8d54; }
+.counter:active { background: #443925; }
+.counter:focus-visible { outline: 2px solid var(--duel-cyan); outline-offset: 3px; }
+
+@media (max-width: 650px) {
+  .navInner { gap: 8px; }
+  .counter { min-height: 44px; padding-inline: 10px; gap: 6px; font-size: .8rem; }
+  .prefix { display: none; }
+}
+
+@media (max-width: 600px) {
+  .navInner { min-height: 56px; }
+}
+
+@media (max-width: 400px) {
+  .navInner :global(.duel-brand) { gap: 7px; }
+  .navInner :global(.duel-brand) > span:last-child { font-size: 1.4rem; }
+}
+
+@media (max-width: 350px) {
+  .navInner :global(.duel-brand-glyph) { display: none; }
+  .navInner :global(.duel-brand) > span:last-child { font-size: 1.3rem; }
+}
+
+@media (pointer: coarse) {
+  .counter { min-height: 44px; }
+}

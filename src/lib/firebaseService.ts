@@ -1,21 +1,32 @@
 import { 
   collection, 
   doc, 
-  getDocs, 
+  getDocs,
+  getDocsFromServer,
   getDoc, 
   addDoc, 
   updateDoc, 
-  deleteDoc, 
+  deleteDoc,
+  deleteField,
+  getDocFromServer,
+  writeBatch,
+  type DocumentData,
   query, 
   orderBy, 
   limit, 
   where,
   onSnapshot,
+  type QueryDocumentSnapshot,
+  type Transaction,
+  runTransaction,
   serverTimestamp,
   Timestamp
 } from 'firebase/firestore';
-import { db } from './firebase';
-import { Player, Match, PlayerTier, Local, DeckArchetype, Snapshot, SeasonConfig } from '@/types';
+import { auth, db } from './firebase';
+import { PLACEMENT_MATCHES, rankPlayers } from './utils';
+import { fromElo, nextDecayAt, effectiveLadder } from './ladder';
+import { getPlayerDecks, getPrimaryDeck } from './decks';
+import { Player, Match, PlayerTier, Local, DeckArchetype, Snapshot, SeasonConfig, PlayerRating, type LadderPosition, MatchType } from '@/types';
 
 // Collections
 const PLAYERS_COLLECTION = 'players';
@@ -24,19 +35,39 @@ const LOCALS_COLLECTION = 'locals';
 const DECK_ARCHETYPES_COLLECTION = 'deckArchetypes';
 const SNAPSHOTS_COLLECTION = 'snapshots';
 
-// Player CRUD Operations
-export async function createPlayer(playerData: Omit<Player, 'id'>): Promise<string> {
-  try {
-    const docRef = await addDoc(collection(db, PLAYERS_COLLECTION), {
-      ...playerData,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
-    });
-    return docRef.id;
-  } catch (error) {
-    console.error('Error creating player:', error);
-    throw error;
+const versionFilter = where('ladderVersion', '==', 1);
+const publicPlayers = query(collection(db, PLAYERS_COLLECTION), versionFilter);
+const publicMatches = query(collection(db, MATCHES_COLLECTION), versionFilter);
+const publicSnapshots = query(collection(db, SNAPSHOTS_COLLECTION), versionFilter);
+
+export function ratingForPlayer(player: Pick<Player, 'totalMatches'>, data: DocumentData | undefined): PlayerRating {
+  if (data && Number.isSafeInteger(data.elo) && Number.isSafeInteger(data.peakElo)) {
+    return {
+      elo: data.elo, peakElo: data.peakElo,
+      ...(Number.isSafeInteger(data.lastSeasonElo) ? { lastSeasonElo: data.lastSeasonElo } : {}),
+      ...(Number.isSafeInteger(data.lastSeasonPeakElo) ? { lastSeasonPeakElo: data.lastSeasonPeakElo } : {}),
+    };
   }
+  if (data || player.totalMatches !== 0) throw new Error('Player rating is missing or invalid. Check the ladder migration.');
+  // An owner-created profile receives its private rating on its first ranked result.
+  return { elo: 1200, peakElo: 1200 };
+}
+
+export async function getPlayerRating(playerId: string): Promise<PlayerRating> {
+  const [rating, player] = await Promise.all([
+    getDocFromServer(doc(db, 'playerRatings', playerId)), getDocFromServer(doc(db, PLAYERS_COLLECTION, playerId)),
+  ]);
+  if (!player.exists()) throw new Error('This player no longer exists.');
+  return ratingForPlayer(player.data() as Player, rating.data());
+}
+
+export async function createPlayer(playerData: Omit<Player, 'id'>, rating: PlayerRating = { elo: 1200, peakElo: 1200 }): Promise<string> {
+  const ref = doc(collection(db, PLAYERS_COLLECTION));
+  const batch = writeBatch(db);
+  batch.set(ref, { ...playerData, ladderVersion: 1, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  batch.set(doc(db, 'playerRatings', ref.id), rating);
+  await batch.commit();
+  return ref.id;
 }
 
 export async function getPlayer(playerId: string): Promise<Player | null> {
@@ -45,7 +76,8 @@ export async function getPlayer(playerId: string): Promise<Player | null> {
     const docSnap = await getDoc(docRef);
     
     if (docSnap.exists()) {
-      return { id: docSnap.id, ...docSnap.data() } as Player;
+      const player = { ...docSnap.data(), id: docSnap.id } as Player;
+      return { ...player, ...effectiveLadder(player, Date.now()) };
     }
     return null;
   } catch (error) {
@@ -56,57 +88,14 @@ export async function getPlayer(playerId: string): Promise<Player | null> {
 
 export async function getAllPlayers(): Promise<Player[]> {
   try {
-    const q = query(
-      collection(db, PLAYERS_COLLECTION), 
-      orderBy('elo', 'desc')
-    );
-    const querySnapshot = await getDocs(q);
+    const querySnapshot = await getDocs(publicPlayers);
     
     const allPlayers = querySnapshot.docs.map((doc) => ({
-      id: doc.id,
-      ...doc.data()
+      ...doc.data(),
+      id: doc.id
     })) as Player[];
     
-    // Separate ranked and unranked players
-    const rankedPlayers = allPlayers.filter(p => p.totalMatches > 5);
-    const unrankedPlayers = allPlayers.filter(p => p.totalMatches <= 5);
-    
-    // Sort unranked players by last season rank, then last season ELO, then name
-    const sortedUnranked = unrankedPlayers.sort((a, b) => {
-      // If both have last season rank, sort by it
-      if (a.lastSeasonRank && b.lastSeasonRank) {
-        return a.lastSeasonRank - b.lastSeasonRank;
-      }
-      // If only one has last season rank, that one comes first
-      if (a.lastSeasonRank) return -1;
-      if (b.lastSeasonRank) return 1;
-      
-      // If both have last season ELO, sort by it (higher ELO first)
-      if (a.lastSeasonElo && b.lastSeasonElo) {
-        return b.lastSeasonElo - a.lastSeasonElo;
-      }
-      // If only one has last season ELO, that one comes first
-      if (a.lastSeasonElo) return -1;
-      if (b.lastSeasonElo) return 1;
-      
-      // Neither has last season data, sort alphabetically
-      return a.name.localeCompare(b.name);
-    });
-    
-    // Assign ranks to ranked players only
-    const rankedWithRanks = rankedPlayers.map((player, index) => ({
-      ...player,
-      rank: index + 1
-    }));
-    
-    // Assign rank 0 to unranked players
-    const unrankedWithRanks = sortedUnranked.map((player) => ({
-      ...player,
-      rank: 0
-    }));
-    
-    // Return ranked players first, then unranked
-    return [...rankedWithRanks, ...unrankedWithRanks];
+    return rankPlayers(allPlayers);
   } catch (error) {
     console.error('Error getting players:', error);
     throw error;
@@ -129,7 +118,7 @@ export async function updatePlayer(playerId: string, updates: Partial<Player>): 
 export async function deletePlayer(playerId: string): Promise<void> {
   try {
     const docRef = doc(db, PLAYERS_COLLECTION, playerId);
-    await deleteDoc(docRef);
+    await writeBatch(db).delete(docRef).delete(doc(db, 'playerRatings', playerId)).commit();
   } catch (error) {
     console.error('Error deleting player:', error);
     throw error;
@@ -140,7 +129,7 @@ export async function deletePlayer(playerId: string): Promise<void> {
 export async function createMatch(matchData: Omit<Match, 'id'>): Promise<string> {
   try {
     const docRef = await addDoc(collection(db, MATCHES_COLLECTION), {
-      ...matchData,
+      ...matchData, ladderVersion: 1,
       date: matchData.date instanceof Date ? Timestamp.fromDate(matchData.date) : matchData.date,
       createdAt: serverTimestamp()
     });
@@ -151,59 +140,54 @@ export async function createMatch(matchData: Omit<Match, 'id'>): Promise<string>
   }
 }
 
+function storedDate(value: unknown): Date {
+  if (value instanceof Timestamp) return value.toDate();
+  if (value instanceof Date) return value;
+  if (typeof value === 'string' || typeof value === 'number') return new Date(value);
+  return new Date(NaN);
+}
+
+function readMatch(snapshot: QueryDocumentSnapshot): Match {
+  const data = snapshot.data();
+  const rawDate = data.date ?? data.createdAt;
+  const date = storedDate(rawDate);
+  return { ...data, id: snapshot.id, date } as Match;
+}
+
 export async function getPlayerMatches(playerId: string, limitCount: number = 10): Promise<Match[]> {
   try {
     // Query for matches where player is player1
     const q1 = query(
-      collection(db, MATCHES_COLLECTION),
+      publicMatches,
       where('player1Id', '==', playerId)
     );
     
     // Query for matches where player is player2
     const q2 = query(
-      collection(db, MATCHES_COLLECTION),
+      publicMatches,
       where('player2Id', '==', playerId)
     );
 
     const [snapshot1, snapshot2] = await Promise.all([getDocs(q1), getDocs(q2)]);
     
-    const matches1 = snapshot1.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      date: doc.data().date instanceof Date ? doc.data().date : doc.data().date.toDate()
-    })) as Match[];
-    
-    const matches2 = snapshot2.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      date: doc.data().date instanceof Date ? doc.data().date : doc.data().date.toDate()
-    })) as Match[];
-
-    // Combine, sort by date, and limit
-    const allMatches = [...matches1, ...matches2];
-    return allMatches
-      .sort((a, b) => b.date.getTime() - a.date.getTime())
+    return [...snapshot1.docs, ...snapshot2.docs].map(readMatch)
+      .sort((a, b) => (b.date.getTime() || 0) - (a.date.getTime() || 0))
       .slice(0, limitCount);
   } catch (error) {
     console.error('Error getting player matches:', error);
-    // Return empty array instead of throwing to prevent 404
-    return [];
+    throw error;
   }
 }
 
 export async function getAllMatches(): Promise<Match[]> {
   try {
     const q = query(
-      collection(db, MATCHES_COLLECTION), 
+      publicMatches,
       orderBy('date', 'desc')
     );
     const querySnapshot = await getDocs(q);
     
-    return querySnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      date: doc.data().date.toDate()
-    })) as Match[];
+    return querySnapshot.docs.map(readMatch);
   } catch (error) {
     console.error('Error getting matches:', error);
     throw error;
@@ -211,93 +195,127 @@ export async function getAllMatches(): Promise<Match[]> {
 }
 
 // Real-time listeners
-export function subscribeToPlayers(callback: (players: Player[]) => void) {
-  const q = query(
-    collection(db, PLAYERS_COLLECTION), 
-    orderBy('elo', 'desc')
-  );
-  
-  return onSnapshot(q, (querySnapshot) => {
-    const players = querySnapshot.docs.map((doc, index) => ({
-      id: doc.id,
-      ...doc.data(),
-      rank: index + 1
-    })) as Player[];
-    callback(players);
-  });
+export function subscribeToPlayers(callback: (players: Player[]) => void, onError?: (error: Error) => void) {
+  let roster: Player[] | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function emit() {
+    if (!roster) return;
+    clearTimeout(timer);
+    const now = Date.now();
+    callback(rankPlayers(roster, now));
+    const deadlines = roster.map(player => nextDecayAt(player, now)).filter((at): at is number => at !== null);
+    if (deadlines.length) timer = setTimeout(emit, Math.min(Math.min(...deadlines) - now, 2_147_483_647));
+  }
+  const unsubscribe = onSnapshot(publicPlayers, snapshot => {
+    roster = snapshot.docs.map(row => ({ ...row.data(), id: row.id }) as Player);
+    emit();
+  }, onError);
+  if (typeof window !== 'undefined') window.addEventListener('focus', emit);
+  return () => {
+    unsubscribe();
+    clearTimeout(timer);
+    if (typeof window !== 'undefined') window.removeEventListener('focus', emit);
+  };
 }
 
 export function subscribeToPlayerMatches(playerId: string, callback: (matches: Match[]) => void) {
   const q = query(
-    collection(db, MATCHES_COLLECTION),
+    publicMatches,
     where('player1Id', '==', playerId),
     orderBy('date', 'desc'),
     limit(10)
   );
   
   return onSnapshot(q, (querySnapshot) => {
-    const matches = querySnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data(),
-      date: doc.data().date.toDate()
-    })) as Match[];
-    callback(matches);
+    callback(querySnapshot.docs.map(readMatch));
   });
 }
 
 // User-specific operations
-export async function getPlayerByUserId(userId: string): Promise<Player | null> {
-  try {
-    const q = query(
-      collection(db, PLAYERS_COLLECTION),
-      where('userId', '==', userId),
-      limit(1)
-    );
-    const querySnapshot = await getDocs(q);
-    
-    if (!querySnapshot.empty) {
-      const doc = querySnapshot.docs[0];
-      return { id: doc.id, ...doc.data() } as Player;
-    }
-    return null;
-  } catch (error) {
-    console.error('Error getting player by user ID:', error);
-    throw error;
-  }
+type ProfileFields = Pick<Player, 'name' | 'decks' | 'locals'> & {
+  avatar?: string;
+  backgroundImageUrl?: string;
+};
+
+function editableProfileFields(fields: ProfileFields) {
+  const decks = getPlayerDecks(fields);
+  const mainDeck = decks.find(deck => deck.isMain)?.archetypeName;
+  const name = fields.name.trim();
+  if (!name || !mainDeck) throw new Error('Enter a display name and a primary deck.');
+  return {
+    name, decks, mainDeck, locals: fields.locals,
+    avatar: fields.avatar || '',
+    backgroundImageUrl: fields.backgroundImageUrl?.trim() || '',
+  };
 }
 
-export async function createPlayerProfile(userId: string, playerData: {
-  name: string;
-  deckArchetype: string;
-  locals: string[];
-  avatar?: string;
-}): Promise<string> {
+function ownsProfile(uid: string, playerId: string, owner: string | undefined) {
+  return owner ? owner === uid : playerId === uid;
+}
+
+export async function getPlayerByUserId(userId: string): Promise<Player | null> {
+  if (!userId) return null;
+  const linked = await getDocs(query(publicPlayers, where('userId', '==', userId), limit(2)));
+  if (linked.size > 1) throw new Error('Multiple player records are linked to this account. Open Manage players to review the roster.');
+  if (!linked.empty) {
+    const player = linked.docs[0];
+    return { ...player.data(), id: player.id } as Player;
+  }
+
+  // Early profiles used the Firebase UID as the document ID without setting userId.
+  const legacy = await getDoc(doc(db, PLAYERS_COLLECTION, userId));
+  if (!legacy.exists()) return null;
+  if (!ownsProfile(userId, legacy.id, legacy.data().userId)) {
+    throw new Error('This profile record is already linked to a different account. Open Manage players to review the roster.');
+  }
+  return { ...legacy.data(), id: legacy.id } as Player;
+}
+
+export async function createPlayerProfile(userId: string, fields: ProfileFields): Promise<string> {
   const newPlayer: Omit<Player, 'id'> = {
+    ...editableProfileFields(fields),
     userId,
-    name: playerData.name,
-    decks: [{
-      archetypeId: '',
-      archetypeName: playerData.deckArchetype,
-      isMain: true
-    }],
-    mainDeck: playerData.deckArchetype, // For backward compatibility
-    locals: playerData.locals,
-    avatar: playerData.avatar || '',
-    elo: 1200, // Starting ELO
+    ladderVersion: 1,
+    lp: 0,
     tier: PlayerTier.SILVER,
     wins: 0,
     losses: 0,
     winRate: 0,
     totalMatches: 0,
     streak: 0,
-    peakElo: 1200,
-    rank: 0, // Will be calculated when fetched
-    recentMatches: []
-    // Don't include lastSeasonElo, lastSeasonPeakElo, lastSeasonRank for new players
-    // They will be undefined/optional and Firestore doesn't accept undefined values
+    rank: 0,
+    recentMatches: [],
   };
+  if (!userId) return createPlayer(newPlayer); // An admin registering an unlinked duelist.
+  if (auth.currentUser?.uid !== userId) throw new Error('Sign in with the account for this profile.');
+  const existing = await getPlayerByUserId(userId);
+  if (existing) return existing.id;
 
-  return await createPlayer(newPlayer);
+  // Concurrent registrations by one account share a document, even across browser tabs.
+  const ref = doc(db, PLAYERS_COLLECTION, userId);
+  await runTransaction(db, async transaction => {
+    const current = await transaction.get(ref);
+    if (current.exists()) {
+      if (!ownsProfile(userId, current.id, current.data().userId)) throw new Error('This player is linked to a different account.');
+      return;
+    }
+    transaction.set(ref, { ...newPlayer, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  });
+  return ref.id;
+}
+
+export async function updateMyPlayerProfile(playerId: string, fields: ProfileFields): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Sign in to edit your profile.');
+  const ref = doc(db, PLAYERS_COLLECTION, playerId);
+  const updates = editableProfileFields(fields);
+  await runTransaction(db, async transaction => {
+    const current = await transaction.get(ref);
+    if (!current.exists() || !ownsProfile(uid, current.id, current.data().userId)) {
+      throw new Error('This player is no longer linked to your account. Reload your profile.');
+    }
+    transaction.update(ref, { ...updates, updatedAt: serverTimestamp() });
+  });
 }
 
 // Local CRUD Operations
@@ -356,10 +374,17 @@ export async function deleteLocal(localId: string): Promise<void> {
 // Deck Archetype CRUD Operations
 export async function createDeckArchetype(archetypeData: Omit<DeckArchetype, 'id'>): Promise<string> {
   try {
-    const docRef = await addDoc(collection(db, DECK_ARCHETYPES_COLLECTION), {
-      ...archetypeData,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp()
+    const key = encodeURIComponent(archetypeData.name.trim().normalize('NFC').toLowerCase());
+    const docRef = doc(db, DECK_ARCHETYPES_COLLECTION, `name-${key}`);
+    await runTransaction(db, async transaction => {
+      if ((await transaction.get(docRef)).exists()) {
+        throw new Error('This archetype was already saved. Reload the page to edit its artwork.');
+      }
+      transaction.set(docRef, {
+        ...archetypeData,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
     });
     return docRef.id;
   } catch (error) {
@@ -427,489 +452,257 @@ export async function getLocalsByIds(localIds: string[]): Promise<{ [key: string
   }
 }
 
-// Recalculate all player rankings based on current ELO
+// Firestore's web transaction API reads individual documents. Watch each current
+// player so concurrent match entries trigger a retry before a repair or rollover commits.
+export async function readPlayersForUpdate(transaction: Transaction): Promise<Player[]> {
+  const roster = await getDocsFromServer(publicPlayers);
+  const players = await Promise.all(roster.docs.map(player => transaction.get(player.ref)));
+  return players.filter(player => player.exists()).map(player => ({ ...player.data(), id: player.id }) as Player);
+}
+
 export async function recalculateRankings(): Promise<void> {
-  try {
-    // Get all players sorted by ELO
-    const players = await getAllPlayers();
-    
-    // Separate ranked and unranked players
-    const rankedPlayers = players.filter(p => p.totalMatches > 5);
-    const unrankedPlayers = players.filter(p => p.totalMatches <= 5);
-    
-    // Update ranked players with proper ranks
-    const rankedUpdatePromises = rankedPlayers.map((player, index) => 
-      updatePlayer(player.id, { rank: index + 1 })
-    );
-    
-    // Update unranked players with rank 0
-    const unrankedUpdatePromises = unrankedPlayers.map((player) => 
-      updatePlayer(player.id, { rank: 0 })
-    );
-    
-    await Promise.all([...rankedUpdatePromises, ...unrankedUpdatePromises]);
-    console.log(`Rankings recalculated successfully - ${rankedPlayers.length} ranked, ${unrankedPlayers.length} unranked`);
-  } catch (error) {
-    console.error('Error recalculating rankings:', error);
-    throw error;
-  }
-}
-
-// Sync player stats with actual match history
-export async function syncPlayerStats(): Promise<void> {
-  try {
-    console.log('Starting sync operation...');
-    
-    const [players, matches] = await Promise.all([
-      getAllPlayers(),
-      getAllMatches()
-    ]);
-    
-    console.log(`Found ${players.length} players and ${matches.length} matches`);
-
-    const playerStats: { [playerId: string]: {
-      wins: number;
-      losses: number;
-      totalMatches: number;
-      winRate: number;
-      currentStreak: number;
-      recentMatches: Match[];
-    }} = {};
-
-    // Initialize stats for all players
-    players.forEach(player => {
-      playerStats[player.id] = {
-        wins: 0,
-        losses: 0,
-        totalMatches: 0,
-        winRate: 0,
-        currentStreak: 0,
-        recentMatches: []
-      };
-    });
-
-    // Calculate stats from matches
-    matches.forEach(match => {
-      const { player1Id, player2Id, winnerId } = match;
-      
-      // Ensure match has a proper date
-      const matchWithDate = {
-        ...match,
-        date: match.date instanceof Date ? match.date : new Date(match.date)
-      };
-      
-      if (playerStats[player1Id]) {
-        playerStats[player1Id].totalMatches++;
-        playerStats[player1Id].recentMatches.push(matchWithDate);
-        if (winnerId === player1Id) {
-          playerStats[player1Id].wins++;
-        } else {
-          playerStats[player1Id].losses++;
-        }
+  await runTransaction(db, async transaction => {
+    const players = await readPlayersForUpdate(transaction);
+    const storedRanks = new Map(players.map(player => [player.id, player.rank]));
+    for (const player of rankPlayers(players)) {
+      if (storedRanks.get(player.id) !== player.rank) {
+        transaction.update(doc(db, PLAYERS_COLLECTION, player.id), { rank: player.rank });
       }
-      
-      if (playerStats[player2Id]) {
-        playerStats[player2Id].totalMatches++;
-        playerStats[player2Id].recentMatches.push(matchWithDate);
-        if (winnerId === player2Id) {
-          playerStats[player2Id].wins++;
-        } else {
-          playerStats[player2Id].losses++;
-        }
-      }
-    });
-
-    // Calculate win rates and streaks
-    Object.keys(playerStats).forEach(playerId => {
-      const stats = playerStats[playerId];
-      stats.winRate = stats.totalMatches > 0 ? Math.round((stats.wins / stats.totalMatches) * 100) : 0;
-      
-      // Calculate current streak from recent matches
-      const playerMatches = stats.recentMatches
-        .filter(match => match.player1Id === playerId || match.player2Id === playerId)
-        .sort((a, b) => b.date.getTime() - a.date.getTime());
-      
-      let streak = 0;
-      let lastResult: 'W' | 'L' | null = null;
-      
-      for (const match of playerMatches) {
-        const isWin = match.winnerId === playerId;
-        const currentResult = isWin ? 'W' : 'L';
-        
-        if (lastResult === null) {
-          lastResult = currentResult;
-          streak = isWin ? 1 : -1;
-        } else if (lastResult === currentResult) {
-          streak = isWin ? streak + 1 : streak - 1;
-        } else {
-          break;
-        }
-      }
-      
-      stats.currentStreak = streak;
-    });
-
-    // Update all players with corrected stats
-    const updatePromises = players.map(player => {
-      const stats = playerStats[player.id];
-      return updatePlayer(player.id, {
-        wins: stats.wins,
-        losses: stats.losses,
-        totalMatches: stats.totalMatches,
-        winRate: stats.winRate,
-        streak: stats.currentStreak
-      });
-    });
-
-    await Promise.all(updatePromises);
-    
-    // Recalculate rankings after syncing stats
-    await recalculateRankings();
-    
-    console.log('Player stats synced successfully');
-  } catch (error) {
-    console.error('Sync failed:', error);
-    
-    // Log more details for debugging
-    if (error instanceof Error) {
-      console.error('Error message:', error.message);
-      console.error('Error stack:', error.stack);
     }
-    
-    throw error;
+  });
+}
+
+const seasonRef = doc(db, 'settings', 'currentSeason');
+
+async function matchesSince(start?: Timestamp): Promise<Match[]> {
+  const source = publicMatches;
+  // Timestamp inequalities don't match string values. Older imports can contain
+  // ISO dates with offsets, so compare their parsed instants instead of strings.
+  const queries = start
+    ? [query(source, where('date', '>=', start)), query(source, where('date', '>=', ''), where('date', '<=', '\uf8ff'))]
+    : [query(source, orderBy('date', 'desc'))];
+  const results = await Promise.all(queries.map(q => getDocsFromServer(q)));
+  const entries = new Map<string, { match: Match; time: number }>();
+  for (const result of results) {
+    for (const row of result.docs) {
+      const match = readMatch(row);
+      const raw = row.get('date');
+      const time = raw instanceof Timestamp ? raw.toMillis() : match.date.getTime();
+      if (Number.isFinite(time) && (!start || time >= start.toMillis())) {
+        entries.set(row.id, { match, time });
+      }
+    }
+  }
+  return [...entries.values()].sort((a, b) => b.time - a.time || b.match.id.localeCompare(a.match.id)).map(entry => entry.match);
+}
+
+export class SeasonStartRequired extends Error {
+  constructor() {
+    super('This league has earlier seasons. Enter the start of the current season to sync its results.');
   }
 }
 
-// Snapshot CRUD Operations
-export async function createSnapshot(snapshotData: {
-  name: string;
-  startDate: Date;
-  endDate: Date;
-}): Promise<string> {
-  try {
-    // Get current players data
-    const players = await getAllPlayers();
-    const matches = await getAllMatches();
-    
-    // Calculate metadata
-    const totalPlayers = players.length;
-    const averageElo = totalPlayers > 0 ? Math.round(players.reduce((sum, p) => sum + p.elo, 0) / totalPlayers) : 0;
-    const topPlayerElo = totalPlayers > 0 ? Math.max(...players.map(p => p.elo)) : 0;
-    const totalMatches = matches.length;
-    
-    // Find most played deck
-    const deckCounts: { [deck: string]: number } = {};
-    players.forEach(player => {
-      const deck = player.mainDeck || 'Unknown';
-      deckCounts[deck] = (deckCounts[deck] || 0) + 1;
-    });
-    const mostPlayedDeck = Object.keys(deckCounts).reduce((a, b) => 
-      deckCounts[a] > deckCounts[b] ? a : b, 'Unknown'
-    );
-
-    const snapshot: Omit<Snapshot, 'id'> = {
-      name: snapshotData.name,
-      startDate: snapshotData.startDate,
-      endDate: snapshotData.endDate,
-      createdAt: new Date(),
-      totalPlayers,
-      players: players.map(player => ({
-        ...player,
-        // Ensure dates are properly formatted
-        recentMatches: player.recentMatches?.map(match => ({
-          ...match,
-          date: match.date instanceof Date ? match.date : new Date(match.date)
-        })) || []
-      })),
-      metadata: {
-        averageElo,
-        topPlayerElo,
-        totalMatches,
-        mostPlayedDeck
-      }
-    };
-
-    const docRef = await addDoc(collection(db, SNAPSHOTS_COLLECTION), {
-      ...snapshot,
-      startDate: Timestamp.fromDate(snapshot.startDate),
-      endDate: Timestamp.fromDate(snapshot.endDate),
-      createdAt: serverTimestamp(),
-      // Convert player data for storage
-      players: snapshot.players.map(player => ({
-        ...player,
-        recentMatches: player.recentMatches?.map(match => ({
-          ...match,
-          date: Timestamp.fromDate(match.date)
-        })) || []
-      }))
-    });
-    
-    return docRef.id;
-  } catch (error) {
-    console.error('Error creating snapshot:', error);
+export async function getCurrentSeasonDetails(allowUnknownBoundary = false, roster?: Player[]) {
+  const [state, players] = await Promise.all([getDoc(seasonRef).catch(error => {
+    if (allowUnknownBoundary && error.code === 'permission-denied') return null;
     throw error;
+  }), roster ?? getAllPlayers()]);
+  const start = state?.data()?.startedAt as Timestamp | undefined;
+  const allTime = !state || (!start && players.some(player => player.lastSeasonTier != null || player.lastSeasonRank != null));
+  const matches = await matchesSince(start);
+  return { players, matchCount: matches.length, allTime, seasonName: (state?.data()?.name as string | undefined) ?? null,
+    startDate: allTime ? null : start?.toDate() ?? matches.at(-1)?.date ?? new Date() };
+}
+
+export async function syncPlayerStats(legacyStart?: Date): Promise<void> {
+  if (legacyStart && (!Number.isFinite(legacyStart.getTime()) || legacyStart > new Date())) {
+    throw new Error('Enter a valid season start in the past.');
   }
+  await runTransaction(db, async transaction => {
+    const [season, players] = await Promise.all([transaction.get(seasonRef), readPlayersForUpdate(transaction)]);
+    let start = season.data()?.startedAt as Timestamp | undefined;
+    if (!start && legacyStart) start = Timestamp.fromDate(legacyStart);
+    if (!start && players.some(player => player.lastSeasonTier != null || player.lastSeasonRank != null)) throw new SeasonStartRequired();
+    const matches = await matchesSince(start);
+    const stats = new Map(players.map(player => [player.id, {
+      wins: 0, losses: 0, streak: 0, latestRankedAt: 0, position: null as LadderPosition | null,
+    }]));
+    // Legacy match records without a type contributed to the original season counters.
+    for (const match of matches.reverse()) {
+      if ((match.matchType && match.matchType !== MatchType.RANKED) ||
+          match.player1Id === match.player2Id || ![match.player1Id, match.player2Id].includes(match.winnerId)) continue;
+      for (const id of [match.player1Id, match.player2Id]) {
+        const row = stats.get(id);
+        if (!row) continue;
+        if (match.matchType === MatchType.RANKED) row.latestRankedAt = match.date.getTime();
+        const change = id === match.player1Id ? match.player1Ladder : match.player2Ladder;
+        if (change?.after) row.position = change.after;
+        if (id === match.winnerId) {
+          row.wins++;
+          row.streak = Math.max(0, row.streak) + 1;
+        } else {
+          row.losses++;
+          row.streak = Math.min(0, row.streak) - 1;
+        }
+      }
+    }
+    const updates = await Promise.all(players.map(async player => {
+      const { wins, losses, streak, latestRankedAt, position } = stats.get(player.id)!;
+      const totalMatches = wins + losses;
+      const qualified = player.totalMatches < PLACEMENT_MATCHES && totalMatches >= PLACEMENT_MATCHES;
+      const correction: Partial<Player> = {};
+      if (qualified || (player.totalMatches === 0 && totalMatches > 0)) {
+        const ref = doc(db, 'playerRatings', player.id);
+        const stored = await transaction.get(ref);
+        const rating = ratingForPlayer(player, stored.data());
+        if (qualified) Object.assign(correction, position ?? fromElo(rating.elo), {
+          lastRankedAt: latestRankedAt || player.lastRankedAt || Date.now(),
+        });
+        return { player, stats: { wins, losses, totalMatches, streak, ...correction }, init: stored.exists() ? null : { ref, rating } };
+      }
+      return { player, stats: { wins, losses, totalMatches, streak }, init: null };
+    }));
+    const ranked = rankPlayers(updates.map(({ player, stats }) => ({ ...player, ...stats })));
+    const ranks = new Map(ranked.map(player => [player.id, player.rank]));
+    for (const { player, stats, init } of updates) {
+      if (init) transaction.set(init.ref, init.rating);
+      transaction.update(doc(db, PLAYERS_COLLECTION, player.id), {
+        ...stats, winRate: stats.totalMatches ? Math.round(stats.wins * 100 / stats.totalMatches) : 0, rank: ranks.get(player.id),
+      });
+    }
+    if (start && !season.data()?.startedAt) transaction.set(seasonRef, { startedAt: start }, { merge: true });
+  });
+}
+
+function snapshotData(players: Player[], name: string, start: Date, end: Date, totalMatches: number) {
+  const counts = new Map<string, number>();
+  for (const player of players) {
+    const deck = getPrimaryDeck(player)?.archetypeName;
+    if (deck) counts.set(deck, (counts.get(deck) ?? 0) + 1);
+  }
+  return {
+    name, startDate: Timestamp.fromDate(start), endDate: Timestamp.fromDate(end), createdAt: serverTimestamp(),
+    ladderVersion: 1, totalPlayers: players.length, players,
+    metadata: {
+      totalMatches,
+      mostPlayedDeck: [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Unknown',
+    },
+  };
+}
+
+async function readRatingsForUpdate(transaction: Transaction, players: Player[]) {
+  return Promise.all(players.map(async player => {
+    const ref = doc(db, 'playerRatings', player.id);
+    const snapshot = await transaction.get(ref);
+    return { ref, id: player.id, rating: ratingForPlayer(player, snapshot.data()) };
+  }));
+}
+
+export async function createSnapshot(input: { name: string; startDate: Date; endDate: Date }): Promise<string> {
+  const ref = doc(collection(db, SNAPSHOTS_COLLECTION));
+  await runTransaction(db, async transaction => {
+    const players = await readPlayersForUpdate(transaction);
+    const matches = await matchesSince(Timestamp.fromDate(input.startDate));
+    const count = matches.filter(match => match.date <= input.endDate).length;
+    const ratings = await readRatingsForUpdate(transaction, players);
+    transaction.set(ref, snapshotData(rankPlayers(players, input.endDate.getTime()), input.name, input.startDate, input.endDate, count));
+    transaction.set(doc(db, 'snapshotRatings', ref.id), { players: ratings.map(({ id, rating }) => ({ id, ...rating })) });
+  });
+  return ref.id;
+}
+
+function readSnapshot(snapshot: QueryDocumentSnapshot): Snapshot {
+  const data = snapshot.data();
+  return {
+    ...data, id: snapshot.id,
+    startDate: storedDate(data.startDate), endDate: storedDate(data.endDate), createdAt: storedDate(data.createdAt),
+    players: (data.players ?? []).map((player: Player) => ({
+      ...player, recentMatches: (player.recentMatches ?? []).map(match => ({ ...match, date: storedDate(match.date) })),
+    })),
+  } as Snapshot;
 }
 
 export async function getAllSnapshots(): Promise<Snapshot[]> {
-  try {
-    const q = query(collection(db, SNAPSHOTS_COLLECTION), orderBy('createdAt', 'desc'));
-    const querySnapshot = await getDocs(q);
-    
-    return querySnapshot.docs.map(doc => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        ...data,
-        startDate: data.startDate.toDate(),
-        endDate: data.endDate.toDate(),
-        createdAt: data.createdAt.toDate(),
-        players: data.players?.map((player: Player & { recentMatches: (Match & { date: Timestamp })[] }) => ({
-          ...player,
-          recentMatches: player.recentMatches?.map((match: Match & { date: Timestamp }) => ({
-            ...match,
-            date: match.date.toDate()
-          })) || []
-        })) || []
-      } as Snapshot;
-    });
-  } catch (error) {
-    console.error('Error getting snapshots:', error);
-    throw error;
-  }
+  const archive = await getDocs(query(publicSnapshots, orderBy('createdAt', 'desc')));
+  return archive.docs.map(readSnapshot);
 }
 
 export async function getSnapshot(snapshotId: string): Promise<Snapshot | null> {
-  try {
-    const docRef = doc(db, SNAPSHOTS_COLLECTION, snapshotId);
-    const docSnap = await getDoc(docRef);
-    
-    if (docSnap.exists()) {
-      const data = docSnap.data();
-      return {
-        id: docSnap.id,
-        ...data,
-        startDate: data.startDate.toDate(),
-        endDate: data.endDate.toDate(),
-        createdAt: data.createdAt.toDate(),
-        players: data.players?.map((player: Player & { recentMatches: (Match & { date: Timestamp })[] }) => ({
-          ...player,
-          recentMatches: player.recentMatches?.map((match: Match & { date: Timestamp }) => ({
-            ...match,
-            date: match.date.toDate()
-          })) || []
-        })) || []
-      } as Snapshot;
-    }
-    return null;
-  } catch (error) {
-    console.error('Error getting snapshot:', error);
-    throw error;
-  }
+  const snapshot = await getDoc(doc(db, SNAPSHOTS_COLLECTION, snapshotId));
+  return snapshot.exists() ? readSnapshot(snapshot) : null;
 }
 
 export async function deleteSnapshot(snapshotId: string): Promise<void> {
   try {
     const docRef = doc(db, SNAPSHOTS_COLLECTION, snapshotId);
-    await deleteDoc(docRef);
+    await writeBatch(db).delete(docRef).delete(doc(db, 'snapshotRatings', snapshotId)).commit();
   } catch (error) {
     console.error('Error deleting snapshot:', error);
     throw error;
   }
 }
 
-// Reset all players to default values
-export async function resetAllPlayersToDefault(): Promise<void> {
-  try {
-    console.log('Starting reset operation...');
-    
-    const players = await getAllPlayers();
-    console.log(`Found ${players.length} players to reset`);
-
-    // Default values
-    const defaultElo = 1200;
-    const defaultTier = PlayerTier.SILVER;
-    const defaultWins = 0;
-    const defaultLosses = 0;
-    const defaultWinRate = 0;
-    const defaultTotalMatches = 0;
-    const defaultStreak = 0;
-    const defaultRecentMatches: Match[] = [];
-
-    // Update all players with default values, but preserve last season data
-    const updatePromises = players.map((player, index) => 
-      updatePlayer(player.id, {
-        elo: defaultElo,
-        tier: defaultTier,
-        wins: defaultWins,
-        losses: defaultLosses,
-        winRate: defaultWinRate,
-        totalMatches: defaultTotalMatches,
-        streak: defaultStreak,
-        peakElo: defaultElo, // Reset peak ELO to default as well
-        rank: index + 1, // Assign ranks 1, 2, 3... (will be recalculated anyway)
-        recentMatches: defaultRecentMatches,
-        // Preserve last season data - don't reset these fields
-        lastSeasonElo: player.elo,
-        lastSeasonPeakElo: player.peakElo,
-        lastSeasonRank: player.rank
-      })
-    );
-
-    await Promise.all(updatePromises);
-    
-    // Recalculate rankings after reset (though they should all be the same ELO now)
-    await recalculateRankings();
-    
-    console.log('All players reset to default values successfully');
-  } catch (error) {
-    console.error('Reset failed:', error);
-    
-    // Log more details for debugging
-    if (error instanceof Error) {
-      console.error('Error message:', error.message);
-      console.error('Error stack:', error.stack);
-    }
-    
-    throw error;
-  }
-}
-
-// Start a new season - save current stats as last season and reset current stats
 export async function getCurrentSeasonNumber(): Promise<number> {
-  try {
-    const snapshots = await getAllSnapshots();
-    // Current season number is the total number of snapshots + 1
-    return snapshots.length + 1;
-  } catch (error) {
-    console.error('Error getting current season number:', error);
-    return 1; // Default to season 1 if error
-  }
+  const season = await getDoc(seasonRef);
+  return season.data()?.number ?? 1;
 }
 
-// Create a snapshot of the current season
 export async function createSeasonSnapshot(config: SeasonConfig): Promise<string> {
-  try {
-    const players = await getAllPlayers();
-    const matches = await getAllMatches();
-    
-    // Calculate metadata
-    const totalPlayers = players.length;
-    const totalMatches = matches.length;
-    const averageElo = totalPlayers > 0 
-      ? players.reduce((sum, p) => sum + p.elo, 0) / totalPlayers 
-      : 0;
-    const topPlayer = players.length > 0 
-      ? players.reduce((top, p) => p.elo > top.elo ? p : top, players[0]) 
-      : null;
-    const topPlayerElo = topPlayer?.elo || 0;
-    
-    // Count deck usage
-    const deckCounts: { [key: string]: number } = {};
-    players.forEach(player => {
-      const mainDeck = player.mainDeck || player.decks[0]?.archetypeName || 'Unknown';
-      deckCounts[mainDeck] = (deckCounts[mainDeck] || 0) + 1;
-    });
-    const mostPlayedDeck = Object.entries(deckCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Unknown';
-    
-    const snapshotData = {
-      name: config.seasonName,
-      startDate: config.startDate,
-      endDate: config.endDate || new Date(),
-      createdAt: serverTimestamp(),
-      totalPlayers,
-      players,
-      metadata: {
-        averageElo,
-        topPlayerElo,
-        totalMatches,
-        mostPlayedDeck
-      }
-    };
-    
-    const snapshotId = await createSnapshot(snapshotData);
-    console.log(`Season snapshot created: ${snapshotId}`);
-    return snapshotId;
-  } catch (error) {
-    console.error('Error creating season snapshot:', error);
-    throw error;
-  }
+  return createSnapshot({ name: config.seasonName, startDate: config.startDate, endDate: config.endDate ?? new Date() });
 }
 
-// Reset player data for new season
+export async function resetAllPlayersToDefault(): Promise<void> {
+  await startNewSeason({ preservePeakElo: false });
+}
+
 export async function resetSeasonData(config: SeasonConfig): Promise<void> {
-  try {
-    const players = await getAllPlayers();
-    
-    const resetElo = config.resetElo || 1200;
-    const resetTier = config.resetTier || PlayerTier.SILVER;
-    const preservePeakElo = config.preservePeakElo !== false;
-    
-    const updatePromises = players.map((player, index) => 
-      updatePlayer(player.id, {
-        elo: resetElo,
-        tier: resetTier,
-        wins: 0,
-        losses: 0,
-        winRate: 0,
-        totalMatches: 0,
-        streak: 0,
-        peakElo: preservePeakElo ? player.peakElo : resetElo,
-        rank: index + 1,
-        recentMatches: [],
-        lastSeasonElo: player.elo,
-        lastSeasonPeakElo: player.peakElo,
-        lastSeasonRank: player.rank
-      })
-    );
-    
-    await Promise.all(updatePromises);
-    await recalculateRankings();
-    
-    console.log('Season data reset successfully');
-  } catch (error) {
-    console.error('Error resetting season data:', error);
-    throw error;
-  }
+  await startNewSeason(config);
 }
 
-// Start a new season (with optional snapshot)
+// Save the archive, previous-season standings, reset records and season boundary together.
 export async function startNewSeason(
-  config?: SeasonConfig, 
-  createSnapshotFirst?: boolean
+  config: Partial<SeasonConfig> = {}, createSnapshotFirst = false,
 ): Promise<{ snapshotId?: string }> {
-  try {
-    console.log('Starting new season...');
-    
-    let snapshotId: string | undefined;
-    
-    // Create snapshot if requested
-    if (createSnapshotFirst && config) {
-      snapshotId = await createSeasonSnapshot(config);
+  const archive = createSnapshotFirst ? doc(collection(db, SNAPSHOTS_COLLECTION)) : null;
+  const expectedSeason = await getDoc(seasonRef);
+  await runTransaction(db, async transaction => {
+    const [season, roster] = await Promise.all([transaction.get(seasonRef), readPlayersForUpdate(transaction)]);
+    if (season.data()?.number !== expectedSeason.data()?.number) {
+      throw new Error('Another season transition finished. Refresh the standings before starting a new season.');
     }
-    
-    // Reset player data
-    const resetConfig: SeasonConfig = config || {
-      seasonNumber: await getCurrentSeasonNumber(),
-      seasonName: 'New Season',
-      startDate: new Date(),
-      resetElo: 1200,
-      resetTier: PlayerTier.SILVER,
-      preservePeakElo: true
-    };
-    
-    await resetSeasonData(resetConfig);
-    
-    console.log('New season started successfully');
-    return { snapshotId };
-  } catch (error) {
-    console.error('Start new season failed:', error);
-    
-    if (error instanceof Error) {
-      console.error('Error message:', error.message);
-      console.error('Error stack:', error.stack);
+    const end = config.endDate ?? new Date();
+    const players = rankPlayers(roster, end.getTime());
+    const ratings = await readRatingsForUpdate(transaction, players);
+    const seasonNumber = season.data()?.number ?? config.seasonNumber ?? 1;
+    if (archive) {
+      const previousStart = season.data()?.startedAt as Timestamp | undefined;
+      const start = previousStart?.toDate() ?? config.startDate;
+      if (!start) throw new SeasonStartRequired();
+      if (!Number.isFinite(start.getTime()) || start > (config.endDate ?? new Date())) {
+        throw new Error('The start of the archived season must precede its end.');
+      }
+      const matches = await matchesSince(previousStart ?? Timestamp.fromDate(start));
+      const count = config.endDate ? matches.filter(match => match.date <= end).length : matches.length;
+      const archiveName = season.data()?.name || `Season ${seasonNumber}`;
+      transaction.set(archive, { ...snapshotData(players, archiveName, start, end, count),
+        endDate: config.endDate ? Timestamp.fromDate(end) : serverTimestamp() });
+      transaction.set(doc(db, 'snapshotRatings', archive.id), { players: ratings.map(({ id, rating }) => ({ id, ...rating })) });
     }
-    
-    throw error;
-  }
-} 
+    const elo = config.resetElo ?? 1200;
+    const startingPosition = fromElo(elo, config.resetTier);
+    for (const [index, player] of players.entries()) {
+      const { ref, rating } = ratings[index];
+      const peak = Math.max(rating.peakElo, rating.elo);
+      transaction.set(ref, { elo, peakElo: config.preservePeakElo === false ? elo : Math.max(peak, elo),
+        lastSeasonElo: rating.elo, lastSeasonPeakElo: peak }, { merge: true });
+      transaction.update(doc(db, PLAYERS_COLLECTION, player.id), {
+        ...startingPosition, wins: 0, losses: 0, winRate: 0, totalMatches: 0,
+        rank: 0, streak: 0, lastRankedAt: deleteField(), migrationRank: deleteField(),
+        recentMatches: [], lastSeasonTier: player.rank > 0 ? player.tier : deleteField(), lastSeasonRank: player.rank,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    transaction.set(seasonRef, { number: seasonNumber + 1, name: config.seasonName?.trim() || `Season ${seasonNumber + 1}`, startedAt: serverTimestamp() });
+  });
+  return archive ? { snapshotId: archive.id } : {};
+}

@@ -1,0 +1,42 @@
+name: Sync archetype catalog
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: archetype-catalog
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Refresh the data branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          catalog_dir="$RUNNER_TEMP/archetype-data"
+          if git show-ref --verify --quiet refs/remotes/origin/archetype-data; then
+            git worktree add --detach "$catalog_dir" origin/archetype-data
+          else
+            git worktree add --orphan -b archetype-data "$catalog_dir"
+          fi
+          node scripts/sync-archetypes.mjs "$catalog_dir/archetypes.json"
+          git -C "$catalog_dir" add archetypes.json
+          if git -C "$catalog_dir" diff --cached --quiet; then
+            echo "Catalog is current."
+            exit 0
+          fi
+          git -C "$catalog_dir" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Refresh archetype catalog"
+          git -C "$catalog_dir" push origin HEAD:refs/heads/archetype-data

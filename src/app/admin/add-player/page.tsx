@@ -3,10 +3,13 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { createPlayerProfile, getAllLocals, getAllDeckArchetypes } from '@/lib/firebaseService';
-import { Local, DeckArchetype } from '@/types';
-import { ArrowLeft, User, Gamepad2, MapPin, Save, X } from 'lucide-react';
+import { createPlayerProfile, getAllLocals } from '@/lib/firebaseService';
+import { Local, PlayerDeck } from '@/types';
+import { ArrowLeft, User, MapPin, Save, X } from 'lucide-react';
 import Link from 'next/link';
+import { DeckRosterEditor } from '@/components/DeckRosterEditor';
+import { PlayerBackgroundEditor } from '@/components/PlayerBackgroundEditor';
+import { getPrimaryDeck } from '@/lib/decks';
 import { ImageUpload } from '@/components/ImageUpload';
 
 export default function AddPlayerPage() {
@@ -20,32 +23,27 @@ export default function AddPlayerPage() {
 function AddPlayerForm() {
     const [formData, setFormData] = useState({
         name: '',
-        deckArchetype: '',
+        decks: [] as PlayerDeck[],
+        backgroundImageUrl: '',
         locals: [] as string[],
-        avatar: '',
-        elo: 1200
+        avatar: ''
     });
     const [availableLocals, setAvailableLocals] = useState<Local[]>([]);
-    const [availableArchetypes, setAvailableArchetypes] = useState<DeckArchetype[]>([]);
+    const [uploading, setUploading] = useState(false);
     const [loading, setLoading] = useState(false);
     const [loadingData, setLoadingData] = useState(true);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const router = useRouter();
 
-    // Load locals and archetypes on component mount
+    // Load the local tournaments for registration.
     useEffect(() => {
         const loadData = async () => {
             try {
-                const [locals, archetypes] = await Promise.all([
-                    getAllLocals(),
-                    getAllDeckArchetypes()
-                ]);
-                setAvailableLocals(locals);
-                setAvailableArchetypes(archetypes);
+                setAvailableLocals(await getAllLocals());
             } catch (error) {
                 console.error('Error loading data:', error);
-                setError('Failed to load locals and archetypes');
+                setError('Failed to load local tournaments');
             } finally {
                 setLoadingData(false);
             }
@@ -57,7 +55,7 @@ function AddPlayerForm() {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!formData.name || !formData.deckArchetype || formData.locals.length === 0) {
+        if (!formData.name.trim() || !getPrimaryDeck(formData) || formData.locals.length === 0) {
             setError('Please fill in all required fields and select at least one local');
             return;
         }
@@ -68,7 +66,8 @@ function AddPlayerForm() {
 
             const playerData = {
                 name: formData.name,
-                deckArchetype: formData.deckArchetype,
+                decks: formData.decks,
+                backgroundImageUrl: formData.backgroundImageUrl,
                 locals: formData.locals,
                 avatar: formData.avatar || ''
             };
@@ -79,10 +78,10 @@ function AddPlayerForm() {
             // Reset form
             setFormData({
                 name: '',
-                deckArchetype: '',
+                decks: [],
+                backgroundImageUrl: '',
                 locals: [],
-                avatar: '',
-                elo: 1200
+                avatar: ''
             });
 
             // Redirect after success
@@ -96,14 +95,6 @@ function AddPlayerForm() {
         } finally {
             setLoading(false);
         }
-    };
-
-    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-        const { name, value } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: name === 'elo' ? parseInt(value) || 1200 : value
-        }));
     };
 
     const handleLocalSelect = (localId: string) => {
@@ -189,7 +180,7 @@ function AddPlayerForm() {
                                         type="text"
                                         placeholder="Enter player name"
                                         value={formData.name}
-                                        onChange={handleInputChange}
+                                        onChange={event => setFormData(prev => ({ ...prev, name: event.target.value }))}
                                         className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                                         disabled={loading}
                                         required
@@ -197,34 +188,7 @@ function AddPlayerForm() {
                                 </div>
                             </div>
 
-                            {/* Deck Archetype */}
-                            <div>
-                                <label htmlFor="deckArchetype" className="block text-sm font-medium text-slate-300 mb-2">
-                                    Deck Archetype *
-                                </label>
-                                <div className="relative">
-                                    <Gamepad2 className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
-                                    <select
-                                        id="deckArchetype"
-                                        name="deckArchetype"
-                                        value={formData.deckArchetype}
-                                        onChange={handleInputChange}
-                                        className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        disabled={loading}
-                                        required
-                                    >
-                                        <option value="">Select deck archetype</option>
-                                        {availableArchetypes.map(archetype => (
-                                            <option key={archetype.id} value={archetype.name}>{archetype.name}</option>
-                                        ))}
-                                    </select>
-                                </div>
-                                {availableArchetypes.length === 0 && (
-                                    <p className="mt-1 text-xs text-slate-500">
-                                        No archetypes available. <Link href="/admin/add-archetype" className="text-blue-400 hover:text-blue-300">Add one first</Link>
-                                    </p>
-                                )}
-                            </div>
+                            <DeckRosterEditor decks={formData.decks} onChange={decks => setFormData(prev => ({ ...prev, decks }))} disabled={loading} />
 
                             {/* Locals */}
                             <div>
@@ -292,15 +256,19 @@ function AddPlayerForm() {
                                 <ImageUpload
                                     currentImageUrl={formData.avatar}
                                     onImageChange={(imageUrl) => setFormData(prev => ({ ...prev, avatar: imageUrl }))}
+                                    onUploadingChange={setUploading} disabled={uploading || loading}
                                     size="md"
                                 />
                             </div>
+
+                            <PlayerBackgroundEditor value={formData.backgroundImageUrl} disabled={uploading || loading}
+                                onChange={backgroundImageUrl => setFormData(prev => ({ ...prev, backgroundImageUrl }))} onUploadingChange={setUploading} />
 
                             {/* Submit Button */}
                             <button
                                 type="submit"
                                 className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                disabled={loading || availableLocals.length === 0 || availableArchetypes.length === 0}
+                                disabled={loading || uploading || success || availableLocals.length === 0}
                             >
                                 <Save className="h-5 w-5" />
                                 {loading ? 'Creating Player...' : 'Create Player'}
@@ -311,4 +279,4 @@ function AddPlayerForm() {
             </div>
         </div>
     );
-} 
+}

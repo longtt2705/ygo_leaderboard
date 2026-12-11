@@ -1,290 +1,172 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { getPlayer, updatePlayer, getAllLocals, getAllDeckArchetypes } from '@/lib/firebaseService';
-import { Player, Local, DeckArchetype } from '@/types';
-import { ArrowLeft, Save, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ChevronRight, Save, Users } from 'lucide-react';
+import { AdminLogin } from '@/components/auth/AdminLogin';
+import { DeckRosterEditor } from '@/components/DeckRosterEditor';
 import { ImageUpload } from '@/components/ImageUpload';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
+import { PlayerBackgroundEditor } from '@/components/PlayerBackgroundEditor';
+import { PublicHeader } from '@/components/PublicHeader';
+import { useAuth } from '@/contexts/AuthContext';
+import { getPlayerDecks } from '@/lib/decks';
+import { createPlayerProfile, getAllLocals, getPlayerByUserId, updateMyPlayerProfile } from '@/lib/firebaseService';
+import type { Local, Player } from '@/types';
+
+function profileFields(player: Player | null, displayName: string) {
+    return {
+        name: player?.name ?? displayName,
+        avatar: player?.avatar ?? '',
+        decks: player ? getPlayerDecks(player) : [],
+        backgroundImageUrl: player?.backgroundImageUrl ?? '',
+        locals: player?.locals ?? [],
+    };
+}
 
 export default function ProfilePage() {
     const { currentUser } = useAuth();
+    if (!currentUser) return <AdminLogin />;
+    return <AccountProfile key={currentUser.uid} uid={currentUser.uid} displayName={currentUser.displayName || ''} />;
+}
+
+function AccountProfile({ uid, displayName }: { uid: string; displayName: string }) {
+    const { isAdmin } = useAuth();
     const [player, setPlayer] = useState<Player | null>(null);
+    const [form, setForm] = useState(() => profileFields(null, displayName));
     const [locals, setLocals] = useState<Local[]>([]);
-    const [archetypes, setArchetypes] = useState<DeckArchetype[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [attempt, setAttempt] = useState(0);
+    const [creating, setCreating] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [uploading, setUploading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState('');
 
-    const [formData, setFormData] = useState({
-        name: '',
-        avatar: '',
-        mainDeck: '',
-        locals: [] as string[]
-    });
-
     useEffect(() => {
-        if (!currentUser) return;
+        let active = true;
+        setLoading(true);
+        setLoadError('');
+        Promise.all([getPlayerByUserId(uid), getAllLocals()])
+            .then(([linkedPlayer, locations]) => {
+                if (!active) return;
+                setPlayer(linkedPlayer);
+                setForm(profileFields(linkedPlayer, displayName));
+                setLocals(locations);
+            })
+            .catch(reason => {
+                if (active) setLoadError(reason instanceof Error ? reason.message : 'Could not load your profile.');
+            })
+            .finally(() => { if (active) setLoading(false); });
+        return () => { active = false; };
+    }, [uid, displayName, attempt]);
 
-        const loadData = async () => {
-            try {
-                const [playersData, localsData, archetypesData] = await Promise.all([
-                    // Find player by userId
-                    getPlayer(currentUser.uid).catch(() => null),
-                    getAllLocals(),
-                    getAllDeckArchetypes()
-                ]);
-
-                if (playersData) {
-                    setPlayer(playersData);
-                    setFormData({
-                        name: playersData.name,
-                        avatar: playersData.avatar || '',
-                        mainDeck: playersData.mainDeck || '',
-                        locals: playersData.locals || []
-                    });
-                }
-
-                setLocals(localsData);
-                setArchetypes(archetypesData);
-            } catch (error) {
-                console.error('Error loading profile:', error);
-                setError('Failed to load profile data');
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        loadData();
-    }, [currentUser]);
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!player) return;
-
+    async function save(event: React.FormEvent) {
+        event.preventDefault();
+        if (saving || uploading) return;
+        setSaving(true);
+        setError('');
+        setSuccess('');
         try {
-            setSaving(true);
-            setError('');
-            setSuccess('');
-
-            await updatePlayer(player.id, {
-                name: formData.name,
-                avatar: formData.avatar,
-                mainDeck: formData.mainDeck,
-                locals: formData.locals,
-                decks: [{
-                    archetypeId: '',
-                    archetypeName: formData.mainDeck,
-                    isMain: true
-                }]
-            });
-
-            setSuccess('Profile updated successfully!');
-
-            // Update local player state
-            setPlayer(prev => prev ? {
-                ...prev,
-                name: formData.name,
-                avatar: formData.avatar,
-                mainDeck: formData.mainDeck,
-                locals: formData.locals
-            } : null);
-
-        } catch (error) {
-            console.error('Error updating profile:', error);
-            setError('Failed to update profile');
+            if (player) {
+                await updateMyPlayerProfile(player.id, form);
+            } else {
+                await createPlayerProfile(uid, form);
+            }
+            // Another tab may have completed the registration first. Show the stored profile.
+            const persisted = await getPlayerByUserId(uid);
+            if (!persisted) throw new Error('Could not reload your profile. Please try again.');
+            setPlayer(persisted);
+            setForm(profileFields(persisted, displayName));
+            setCreating(false);
+            setSuccess(player ? 'Profile updated.' : 'Your player profile is ready.');
+        } catch (reason) {
+            setError(reason instanceof Error ? reason.message : 'Could not save your profile.');
         } finally {
             setSaving(false);
         }
-    };
-
-    const handleLocalToggle = (localId: string) => {
-        setFormData(prev => ({
-            ...prev,
-            locals: prev.locals.includes(localId)
-                ? prev.locals.filter(id => id !== localId)
-                : [...prev.locals, localId]
-        }));
-    };
-
-    if (!currentUser) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
-                <div className="text-center">
-                    <h1 className="text-2xl font-bold text-white mb-4">Access Denied</h1>
-                    <p className="text-slate-400 mb-6">Please log in to view your profile.</p>
-                    <Link href="/admin/login" className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">
-                        Login
-                    </Link>
-                </div>
-            </div>
-        );
     }
 
-    if (loading) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
-                <div className="text-center">
-                    <Loader2 className="h-8 w-8 animate-spin text-blue-500 mx-auto mb-4" />
-                    <h1 className="text-2xl font-bold text-white mb-2">Loading Profile</h1>
-                    <p className="text-slate-400">Please wait...</p>
-                </div>
-            </div>
-        );
-    }
-
-    if (!player) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
-                <div className="text-center">
-                    <h1 className="text-2xl font-bold text-white mb-4">Profile Not Found</h1>
-                    <p className="text-slate-400 mb-6">No player profile found for your account.</p>
-                    <Link href="/" className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg">
-                        Back to Leaderboard
-                    </Link>
-                </div>
-            </div>
-        );
-    }
-
+    const editing = !loading && !loadError && (player || creating);
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-            <div className="absolute inset-0 opacity-50" style={{
-                backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Ccircle cx='30' cy='30' r='2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`
-            }} />
-
-            <div className="relative z-10">
-                {/* Header */}
-                <header className="border-b border-slate-700/50 bg-slate-900/50 backdrop-blur-sm">
-                    <div className="mx-auto max-w-4xl px-6 py-6">
-                        <Link href="/" className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
-                            <ArrowLeft className="h-4 w-4" />
-                            Back to Leaderboard
-                        </Link>
+        <div className="duel-page">
+            <PublicHeader />
+            <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8 sm:py-12">
+                <h1 className="duel-heading mb-6 text-3xl sm:text-4xl">
+                    {editing ? player ? 'Edit profile' : 'Create your player profile' : 'My profile'}
+                </h1>
+                {loading && <p role="status" className="duel-muted">Loading your player profile…</p>}
+                {loadError && (
+                    <div className="duel-panel space-y-3 rounded-md p-5">
+                        <p role="alert">Could not open your player profile. {loadError}</p>
+                        <button className="duel-state-button" type="button" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+                        {isAdmin && <Link href="/admin/players" className="inline-block text-amber-200 underline">Manage players</Link>}
                     </div>
-                </header>
-
-                {/* Main Content */}
-                <main className="mx-auto max-w-4xl px-6 py-8">
-                    <div className="bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 rounded-2xl p-8">
-                        <div className="flex items-center gap-4 mb-8">
-                            <Avatar className="h-16 w-16 border-2 border-slate-600/50">
-                                <AvatarImage src={player.avatar} alt={player.name} />
-                                <AvatarFallback className="bg-slate-700 text-white text-xl font-bold">
-                                    {player.name.charAt(0).toUpperCase()}
-                                </AvatarFallback>
-                            </Avatar>
-                            <div>
-                                <h1 className="text-3xl font-bold text-white">Edit Profile</h1>
-                                <p className="text-slate-400">Update your player information</p>
-                            </div>
+                )}
+                {!loading && !loadError && !player && !creating && (
+                    <div className="duel-panel space-y-5 border-l-2 border-l-amber-300 p-5 sm:p-7">
+                        <p className="text-slate-200">Your account has no linked player.</p>
+                        {isAdmin && <Link href="/admin/players" className="inline-flex items-center gap-2 rounded bg-amber-200 px-4 py-2 font-semibold text-slate-950">
+                            <Users size={17} aria-hidden="true" />Manage existing players
+                        </Link>}
+                        <details className="border-t border-slate-600 pt-4 text-sm text-slate-200">
+                            <summary className="cursor-pointer font-medium">Link my existing duelist to this account</summary>
+                            <p className="mt-3">Send your player’s public profile link and this account ID to your league organizer. A Firebase project administrator can verify the association and link the existing record.</p>
+                            <p className="mt-2">Account ID <code className="select-all break-all rounded bg-slate-900 px-2 py-1">{uid}</code></p>
+                            <button className="mt-3 text-amber-200 underline" type="button" onClick={() => setAttempt(value => value + 1)}>Check for a linked profile</button>
+                        </details>
+                        <div className="border-t border-slate-600 pt-4">
+                            <p className="text-sm text-slate-300">Joining the leaderboard as a new duelist?</p>
+                            <button type="button" onClick={() => setCreating(true)} className="mt-2 inline-flex items-center gap-1 font-medium text-amber-200">
+                                Create my player profile <ChevronRight size={16} aria-hidden="true" />
+                            </button>
                         </div>
-
-                        {error && (
-                            <div className="mb-6 p-4 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400">
-                                {error}
-                            </div>
-                        )}
-
-                        {success && (
-                            <div className="mb-6 p-4 bg-green-500/10 border border-green-500/30 rounded-lg text-green-400">
-                                {success}
-                            </div>
-                        )}
-
-                        <form onSubmit={handleSubmit} className="space-y-6">
-                            {/* Avatar Upload */}
-                            <div>
-                                <label className="block text-sm font-medium text-slate-300 mb-3">
-                                    Profile Picture
-                                </label>
-                                <ImageUpload
-                                    currentImageUrl={formData.avatar}
-                                    onImageChange={(imageUrl) => setFormData(prev => ({ ...prev, avatar: imageUrl }))}
-                                    size="lg"
-                                />
-                            </div>
-
-                            {/* Name */}
-                            <div>
-                                <label className="block text-sm font-medium text-slate-300 mb-2">
-                                    Display Name *
-                                </label>
-                                <input
-                                    type="text"
-                                    value={formData.name}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, name: e.target.value }))}
-                                    className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    required
-                                />
-                            </div>
-
-                            {/* Main Deck */}
-                            <div>
-                                <label className="block text-sm font-medium text-slate-300 mb-2">
-                                    Main Deck Archetype
-                                </label>
-                                <select
-                                    value={formData.mainDeck}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, mainDeck: e.target.value }))}
-                                    className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                >
-                                    <option value="">Select an archetype</option>
-                                    {archetypes.map((archetype) => (
-                                        <option key={archetype.id} value={archetype.name}>
-                                            {archetype.name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            {/* Locals */}
-                            <div>
-                                <label className="block text-sm font-medium text-slate-300 mb-3">
-                                    Local Tournaments
-                                </label>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                    {locals.map((local) => (
-                                        <label key={local.id} className="flex items-center gap-3 p-3 bg-slate-700/30 rounded-lg hover:bg-slate-700/50 transition-colors cursor-pointer">
-                                            <input
-                                                type="checkbox"
-                                                checked={formData.locals.includes(local.id)}
-                                                onChange={() => handleLocalToggle(local.id)}
-                                                className="w-4 h-4 text-blue-600 bg-slate-700 border-slate-600 rounded focus:ring-blue-500"
-                                            />
-                                            <span className="text-slate-300">{local.name}</span>
+                    </div>
+                )}
+                {editing && (
+                    <form onSubmit={save} className="duel-panel space-y-5 rounded-md p-4 sm:p-7">
+                        {player && <Link className="inline-block text-sm text-amber-200 underline" href={'/player/' + player.id}>View public profile</Link>}
+                        {error && <p role="alert" className="text-red-300">{error}</p>}
+                        {success && <p role="status" className="text-emerald-300">{success}</p>}
+                        <div>
+                            <label htmlFor="display-name" className="mb-2 block font-medium">Display name</label>
+                            <input id="display-name" type="text" required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })}
+                                className="w-full rounded-md border border-slate-500 bg-slate-900 px-3 py-2 text-white" />
+                        </div>
+                        <DeckRosterEditor decks={form.decks} disabled={saving} onChange={decks => setForm(prev => ({ ...prev, decks }))} />
+                        <fieldset disabled={saving} className="space-y-2">
+                            <legend className="mb-1 font-medium">Profile picture</legend>
+                            <ImageUpload currentImageUrl={form.avatar} onImageChange={avatar => setForm(prev => ({ ...prev, avatar }))}
+                                onUploadingChange={setUploading} disabled={saving || uploading} />
+                        </fieldset>
+                        <PlayerBackgroundEditor value={form.backgroundImageUrl} disabled={saving || uploading} onUploadingChange={setUploading}
+                            onChange={backgroundImageUrl => setForm(prev => ({ ...prev, backgroundImageUrl }))} />
+                        {locals.length > 0 && (
+                            <fieldset disabled={saving}>
+                                <legend className="mb-2 font-medium">Local tournaments</legend>
+                                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                                    {locals.map(local => (
+                                        <label key={local.id} className="flex items-center gap-2 text-sm">
+                                            <input type="checkbox" checked={form.locals.includes(local.id)}
+                                                onChange={event => {
+                                                    const checked = event.target.checked;
+                                                    setForm(prev => ({ ...prev, locals: checked ? [...prev.locals, local.id] : prev.locals.filter(id => id !== local.id) }));
+                                                }} className="accent-amber-300" />
+                                            {local.name}
                                         </label>
                                     ))}
                                 </div>
-                            </div>
-
-                            {/* Submit Button */}
-                            <div className="flex justify-end pt-6">
-                                <button
-                                    type="submit"
-                                    disabled={saving}
-                                    className="flex items-center gap-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 disabled:from-blue-600/50 disabled:to-purple-600/50 text-white font-semibold py-3 px-6 rounded-lg transition-all duration-200"
-                                >
-                                    {saving ? (
-                                        <>
-                                            <Loader2 className="h-5 w-5 animate-spin" />
-                                            Saving...
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Save className="h-5 w-5" />
-                                            Save Changes
-                                        </>
-                                    )}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </main>
-            </div>
+                            </fieldset>
+                        )}
+                        <div className="flex flex-wrap items-center gap-4">
+                            <button type="submit" disabled={saving || uploading} className="inline-flex items-center gap-2 rounded bg-amber-200 px-4 py-2 font-semibold text-slate-950 disabled:opacity-50">
+                                <Save size={16} aria-hidden="true" />{saving ? 'Saving…' : player ? 'Save changes' : 'Create profile'}
+                            </button>
+                            {creating && <button type="button" disabled={saving || uploading} onClick={() => { setCreating(false); setError(''); }}>Cancel</button>}
+                        </div>
+                    </form>
+                )}
+            </main>
         </div>
     );
-} 
+}

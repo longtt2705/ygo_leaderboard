@@ -1,5 +1,6 @@
+import { fromElo } from './ladder';
 import { Player, Match, MatchType } from "@/types";
-import { getTierFromElo, generateAvatarUrl, rankPlayers } from "./utils";
+import { generateAvatarUrl, PODIUM_SIZE, rankPlayers } from "./utils";
 
 // Popular Yu-Gi-Oh deck archetypes
 export const deckArchetypes = [
@@ -45,7 +46,7 @@ function generateMockPlayers(): Player[] {
     const losses = Math.floor(Math.random() * 150) + 20;
     const totalMatches = wins + losses;
     const winRate = parseFloat(((wins / totalMatches) * 100).toFixed(1));
-    const tier = getTierFromElo(elo);
+    const position = fromElo(elo);
     const deckArchetype = deckArchetypes[Math.floor(Math.random() * deckArchetypes.length)];
     
     // Randomly assign 1-3 locals to each player
@@ -57,12 +58,12 @@ function generateMockPlayers(): Player[] {
       id: `player-${index + 1}`,
       name,
       avatar: generateAvatarUrl(`player-${index + 1}`),
-      elo,
+      ladderVersion: 1,
       rank: 0, // Will be set by rankPlayers function
       wins,
       losses,
       winRate,
-      tier,
+      ...position,
       locals: playerLocals,
       decks: [{
         archetypeId: `archetype-${Math.floor(Math.random() * deckArchetypes.length)}`,
@@ -72,7 +73,7 @@ function generateMockPlayers(): Player[] {
       mainDeck: deckArchetype, // For backward compatibility
       totalMatches,
       streak: Math.floor(Math.random() * 20) - 10, // -10 to +10 streak
-      peakElo: elo + Math.floor(Math.random() * 300),
+      lastRankedAt: Date.now(),
       recentMatches: [] // Will be populated separately
     };
   });
@@ -90,7 +91,6 @@ function generateMockMatches(players: Player[]): Match[] {
     if (player1.id === player2.id) continue;
     
     const winnerId = Math.random() > 0.5 ? player1.id : player2.id;
-    const eloChange = Math.floor(Math.random() * 30) + 10; // 10-40 ELO change
     
     matches.push({
       id: `match-${i + 1}`,
@@ -101,9 +101,7 @@ function generateMockMatches(players: Player[]): Match[] {
       player1Deck: player1.mainDeck || player1.decks.find(d => d.isMain)?.archetypeName || 'Unknown',
       player2Deck: player2.mainDeck || player2.decks.find(d => d.isMain)?.archetypeName || 'Unknown',
       winnerId,
-      loserElo: winnerId === player1.id ? player2.elo : player1.elo,
-      winnerElo: winnerId === player1.id ? player1.elo : player2.elo,
-      eloChange,
+      ladderVersion: 1,
       date: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000), // Random date within last 30 days
       duration: Math.floor(Math.random() * 45) + 15, // 15-60 minutes
       matchType: matchTypes[Math.floor(Math.random() * matchTypes.length)],
@@ -131,14 +129,12 @@ mockPlayers.forEach(player => {
 
 // Export specific players for featured display
 export const topPlayer = mockPlayers[0];
-export const featuredPlayers = mockPlayers.slice(1, 5); // Players ranked 2-5
-export const leaderboardPlayers = mockPlayers.slice(5); // Players ranked 6+
+export const featuredPlayers = mockPlayers.slice(1, PODIUM_SIZE);
+export const leaderboardPlayers = mockPlayers.slice(PODIUM_SIZE);
 
 // Export leaderboard stats
 export const leaderboardStats = {
   totalPlayers: mockPlayers.length,
-  averageElo: Math.round(mockPlayers.reduce((sum, p) => sum + p.elo, 0) / mockPlayers.length),
-  topPlayerElo: mockPlayers[0]?.elo || 0,
   totalMatches: mockMatches.length,
   mostPlayedDeck: deckArchetypes[0] // Simplified for demo
 }; 

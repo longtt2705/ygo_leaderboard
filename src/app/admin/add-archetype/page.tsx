@@ -1,215 +1,148 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { createDeckArchetype } from '@/lib/firebaseService';
-import { ArrowLeft, Gamepad2, FileText, Save } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { ArrowLeft, Layers3 } from 'lucide-react';
+import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
+import { ArchetypePicker } from '@/components/ArchetypePicker';
+import seed from '@/data/archetypes.json';
+import { ImageUpload } from '@/components/ImageUpload';
+import { createDeckArchetype, getAllDeckArchetypes, updateDeckArchetype } from '@/lib/firebaseService';
+import type { DeckArchetype } from '@/types';
 
-export default function AddArchetypePage() {
-    return (
-        <ProtectedRoute>
-            <AddArchetypeForm />
-        </ProtectedRoute>
-    );
+const fieldClass = 'mt-1 block w-full rounded-md border border-slate-500 bg-slate-900 px-3 py-2 text-white focus-visible:outline-2 focus-visible:outline-amber-300';
+const buttonClass = 'rounded-md bg-amber-300 px-4 py-2 font-medium text-slate-950 hover:bg-amber-200 disabled:opacity-50';
+const nameKey = (name: string) => name.trim().normalize('NFC').toLowerCase();
+
+export default function ArchetypePage() {
+    return <ProtectedRoute><ArchetypeManager /></ProtectedRoute>;
 }
 
-function AddArchetypeForm() {
-    const [formData, setFormData] = useState({
-        name: '',
-        description: '',
-        imageUrl: '',
-        bossMonsterImageUrl: ''
-    });
-    const [loading, setLoading] = useState(false);
+function ArchetypeManager() {
+    const [entries, setEntries] = useState<DeckArchetype[]>([]);
+    const [catalog, setCatalog] = useState<string[]>(seed);
+    const [loading, setLoading] = useState(true);
+    const [loadFailed, setLoadFailed] = useState(false);
+    const [retry, setRetry] = useState(0);
+    const [query, setQuery] = useState('');
+    const [draft, setDraft] = useState<DeckArchetype | null>(null);
+    const [saving, setSaving] = useState(false);
+    const [uploading, setUploading] = useState(false);
     const [error, setError] = useState('');
-    const [success, setSuccess] = useState(false);
-    const router = useRouter();
+    const [success, setSuccess] = useState('');
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
+    useEffect(() => {
+        const controller = new AbortController();
+        setLoading(true);
+        setLoadFailed(false);
+        getAllDeckArchetypes()
+            .then(data => { if (!controller.signal.aborted) setEntries(data); })
+            .catch(() => { if (!controller.signal.aborted) setLoadFailed(true); })
+            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        fetch('/api/archetypes', { signal: controller.signal })
+            .then(async response => {
+                if (response.ok && !controller.signal.aborted) {
+                    const names: string[] = await response.json();
+                    if (!controller.signal.aborted) setCatalog(names);
+                }
+            })
+            .catch(() => {}); // Local and manually entered names still work.
+        return () => controller.abort();
+    }, [retry]);
 
-        if (!formData.name) {
-            setError('Please fill in the archetype name');
-            return;
-        }
+    const names = new Map(catalog.map(name => [nameKey(name), name]));
+    for (const entry of entries) names.set(nameKey(entry.name), entry.name);
+    const busy = saving || uploading;
 
+    function openArchetype(event: FormEvent) {
+        event.preventDefault();
+        if (!query.trim() || busy) return;
+        const key = nameKey(query);
+        const existing = entries.find(entry => nameKey(entry.name) === key);
+        const name = existing?.name || names.get(key) || query.trim();
+        setQuery(name);
+        setDraft(existing ?? { id: '', name });
+        setError('');
+        setSuccess('');
+    }
+
+    async function saveArchetype(event: FormEvent) {
+        event.preventDefault();
+        if (!draft || busy) return;
+        setSaving(true);
+        setError('');
+        setSuccess('');
+        const data = {
+            name: draft.name,
+            description: (draft.description || '').trim(),
+            imageUrl: (draft.imageUrl || '').trim(),
+            bossMonsterImageUrl: (draft.bossMonsterImageUrl || '').trim(),
+        };
         try {
-            setError('');
-            setLoading(true);
-
-            const archetypeData = {
-                name: formData.name,
-                description: formData.description,
-                imageUrl: formData.imageUrl,
-                bossMonsterImageUrl: formData.bossMonsterImageUrl
-            };
-
-            await createDeckArchetype(archetypeData);
-            setSuccess(true);
-
-            // Reset form
-            setFormData({
-                name: '',
-                description: '',
-                imageUrl: '',
-                bossMonsterImageUrl: ''
-            });
-
-            // Redirect after success
-            setTimeout(() => {
-                router.push('/');
-            }, 2000);
-
-        } catch (error: unknown) {
-            const errorMessage = error instanceof Error ? error.message : 'Failed to create deck archetype';
-            setError(errorMessage);
+            let id = draft.id;
+            if (id) await updateDeckArchetype(id, data);
+            else id = await createDeckArchetype(data);
+            const saved = { ...data, id };
+            setEntries(current => [...current.filter(entry => entry.id !== id), saved]);
+            setDraft(saved);
+            setSuccess(`Saved ${data.name}.`);
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'Could not save the archetype. Try again.');
         } finally {
-            setLoading(false);
+            setSaving(false);
         }
-    };
-
-    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        const { name, value } = e.target;
-        setFormData(prev => ({
-            ...prev,
-            [name]: value
-        }));
-    };
-
-
+    }
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-            {/* Background Pattern */}
-            <div className="absolute inset-0 opacity-50" style={{
-                backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.03'%3E%3Ccircle cx='30' cy='30' r='2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`
-            }} />
-
-            <div className="relative z-10">
-                {/* Header */}
-                <header className="border-b border-slate-700/50 bg-slate-900/50 backdrop-blur-sm">
-                    <div className="mx-auto max-w-4xl px-6 py-6">
-                        <Link href="/" className="inline-flex items-center gap-2 text-slate-400 hover:text-white transition-colors">
-                            <ArrowLeft className="h-4 w-4" />
-                            Back to Leaderboard
-                        </Link>
+        <main className="mx-auto min-h-screen max-w-3xl space-y-7 px-4 py-8 text-slate-100 sm:px-8">
+            <Link href="/admin" className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white">
+                <ArrowLeft size={16} aria-hidden="true" /> Admin dashboard
+            </Link>
+            <h1 className="flex items-center gap-3 text-3xl font-semibold"><Layers3 className="text-amber-300" aria-hidden="true" />Deck archetypes</h1>
+            <form onSubmit={openArchetype} className="rounded-xl border border-slate-600 bg-slate-800/70 p-5">
+                <label htmlFor="archetype-name" className="font-medium">Find or create an archetype</label>
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                    <div className="min-w-0 basis-full sm:min-w-36 sm:flex-1">
+                        <ArchetypePicker id="archetype-name" names={[...names.values()].sort((a, b) => a.localeCompare(b))}
+                            value={query} onChange={setQuery} placeholder="Search or enter an archetype name"
+                            disabled={loading || loadFailed || busy} />
                     </div>
-                </header>
+                    <button type="submit" className={buttonClass} disabled={!query.trim() || loading || loadFailed || busy}>Open archetype</button>
+                </div>
+                {loading && <p role="status" className="mt-2 text-sm text-slate-300">Loading archetypes…</p>}
+                {loadFailed && <p role="alert" className="mt-2 text-sm text-red-300">Could not load saved archetypes. <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Retry</button></p>}
+            </form>
 
-                {/* Main Content */}
-                <main className="mx-auto max-w-4xl px-6 py-8">
-                    <div className="bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 rounded-2xl p-8">
-                        <div className="mb-8">
-                            <h1 className="text-3xl font-bold text-white mb-2">Add New Deck Archetype</h1>
-                            <p className="text-slate-400">Register a new deck archetype with image</p>
-                        </div>
-
-                        {/* Success Message */}
-                        {success && (
-                            <div className="mb-6 p-4 rounded-lg border border-green-500/50 bg-green-500/10">
-                                <p className="text-green-400">Deck archetype created successfully! Redirecting...</p>
-                            </div>
-                        )}
-
-                        {/* Error Message */}
-                        {error && (
-                            <div className="mb-6 p-4 rounded-lg border border-red-500/50 bg-red-500/10">
-                                <p className="text-red-400">{error}</p>
-                            </div>
-                        )}
-
-                        <form onSubmit={handleSubmit} className="space-y-6">
-                            {/* Archetype Name */}
-                            <div>
-                                <label htmlFor="name" className="block text-sm font-medium text-slate-300 mb-2">
-                                    Archetype Name *
-                                </label>
-                                <div className="relative">
-                                    <Gamepad2 className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
-                                    <input
-                                        id="name"
-                                        name="name"
-                                        type="text"
-                                        placeholder="Enter deck archetype name"
-                                        value={formData.name}
-                                        onChange={handleInputChange}
-                                        className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                        disabled={loading}
-                                        required
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Description */}
-                            <div>
-                                <label htmlFor="description" className="block text-sm font-medium text-slate-300 mb-2">
-                                    Description (Optional)
-                                </label>
-                                <div className="relative">
-                                    <FileText className="absolute left-3 top-3 h-5 w-5 text-slate-400" />
-                                    <textarea
-                                        id="description"
-                                        name="description"
-                                        rows={4}
-                                        placeholder="Enter description about the deck archetype..."
-                                        value={formData.description}
-                                        onChange={handleInputChange}
-                                        className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 resize-none"
-                                        disabled={loading}
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Archetype Image URL */}
-                            <div>
-                                <label htmlFor="imageUrl" className="block text-sm font-medium text-slate-300 mb-2">
-                                    Archetype Image URL (Optional)
-                                </label>
-                                <input
-                                    id="imageUrl"
-                                    name="imageUrl"
-                                    type="url"
-                                    placeholder="https://example.com/archetype-image.jpg"
-                                    value={formData.imageUrl}
-                                    onChange={handleInputChange}
-                                    className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    disabled={loading}
-                                />
-                            </div>
-
-                            {/* Boss Monster Image URL */}
-                            <div>
-                                <label htmlFor="bossMonsterImageUrl" className="block text-sm font-medium text-slate-300 mb-2">
-                                    Boss Monster Image URL (Optional)
-                                </label>
-                                <input
-                                    id="bossMonsterImageUrl"
-                                    name="bossMonsterImageUrl"
-                                    type="url"
-                                    placeholder="https://example.com/boss-monster.jpg"
-                                    value={formData.bossMonsterImageUrl}
-                                    onChange={handleInputChange}
-                                    className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                                    disabled={loading}
-                                />
-                                <p className="mt-1 text-xs text-slate-500">Used as background blur effect in player profiles</p>
-                            </div>
-
-                            {/* Submit Button */}
-                            <button
-                                type="submit"
-                                className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                                disabled={loading}
-                            >
-                                <Save className="h-5 w-5" />
-                                {loading ? 'Creating Archetype...' : 'Create Archetype'}
-                            </button>
-                        </form>
+            {draft && (
+                <form onSubmit={saveArchetype} className="space-y-5 rounded-xl border border-slate-600 bg-slate-800/70 p-5">
+                    <h2 className="text-2xl font-semibold">{draft.name}</h2>
+                    <div>
+                        <label htmlFor="description">Description</label>
+                        <textarea id="description" rows={2} className={fieldClass} value={draft.description || ''} disabled={busy}
+                            onChange={event => setDraft({ ...draft, description: event.target.value })} />
                     </div>
-                </main>
-            </div>
-        </div>
+                    <div>
+                        <label htmlFor="archetype-image">Archetype image URL</label>
+                        <input id="archetype-image" className={fieldClass} type="url" pattern="https://.+" title="Enter an HTTPS image URL"
+                            value={draft.imageUrl || ''} disabled={busy} onChange={event => setDraft({ ...draft, imageUrl: event.target.value })} />
+                    </div>
+                    <fieldset className="space-y-3 rounded-lg border border-slate-600 p-4">
+                        <legend className="px-2 font-semibold">Default card background</legend>
+                        <p className="text-sm text-slate-300">Used on player cards and profiles when this is their primary deck.</p>
+                        <ImageUpload key={draft.name} currentImageUrl={draft.bossMonsterImageUrl} variant="background"
+                            disabled={saving} onUploadingChange={setUploading}
+                            onImageChange={url => setDraft(current => current && { ...current, bossMonsterImageUrl: url })} />
+                        <label className="block" htmlFor="background-url">Background image URL
+                            <input id="background-url" className={fieldClass} type="url" pattern="https://.+" title="Enter an HTTPS image URL"
+                                value={draft.bossMonsterImageUrl || ''} disabled={busy}
+                                onChange={event => setDraft({ ...draft, bossMonsterImageUrl: event.target.value })} />
+                        </label>
+                    </fieldset>
+                    {error && <p role="alert" className="text-red-300">{error}</p>}
+                    {success && <p role="status" className="text-emerald-300">{success}</p>}
+                    <button type="submit" className={buttonClass} disabled={busy}>{saving ? 'Saving…' : 'Save archetype'}</button>
+                </form>
+            )}
+        </main>
     );
-} 
+}

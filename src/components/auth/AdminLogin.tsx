@@ -62,8 +62,8 @@ export function AdminLogin() {
                                 <Shield className="h-8 w-8 text-white" />
                             </div>
                         </div>
-                        <h1 className="text-3xl font-bold text-white mb-2">Admin Access</h1>
-                        <p className="text-slate-400">Yu-Gi-Oh! Leaderboard Management</p>
+                        <h1 className="text-3xl font-bold text-white mb-2">Sign in</h1>
+                        <p className="text-slate-400">Yu-Gi-Oh! Local Leaderboard</p>
                     </div>
 
                     {/* Error Alert */}
@@ -84,7 +84,7 @@ export function AdminLogin() {
                                 <input
                                     id="email"
                                     type="email"
-                                    placeholder="admin@example.com"
+                                    placeholder="you@example.com"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="w-full pl-10 pr-4 py-3 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
@@ -151,12 +151,6 @@ export function AdminLogin() {
                         Sign in with Google
                     </button>
 
-                    {/* Footer */}
-                    <div className="mt-8 text-center">
-                        <p className="text-xs text-slate-500">
-                            Authorized personnel only. All access is logged and monitored.
-                        </p>
-                    </div>
                 </div>
             </div>
         </div>

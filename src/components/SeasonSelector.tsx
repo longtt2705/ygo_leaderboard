@@ -37,6 +37,7 @@ export default function SeasonSelector({ onSeasonChange, selectedSeasonId, class
                     // Create mock season data for demonstration
                     seasonsData = [
                         {
+                            ladderVersion: 1,
                             id: 'demo-season-1',
                             name: 'Demo Season 1',
                             startDate: new Date('2024-01-01'),
@@ -45,9 +46,10 @@ export default function SeasonSelector({ onSeasonChange, selectedSeasonId, class
                             totalPlayers: 25,
                             players: [
                                 {
+                                    ladderVersion: 1,
                                     id: 'demo-champion',
                                     name: 'Demo Champion',
-                                    elo: 2000,
+                                    lp: 250,
                                     avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=champion',
                                     rank: 1,
                                     wins: 25,
@@ -59,13 +61,10 @@ export default function SeasonSelector({ onSeasonChange, selectedSeasonId, class
                                     mainDeck: 'Blue-Eyes White Dragon',
                                     totalMatches: 30,
                                     streak: 5,
-                                    peakElo: 2000,
                                     recentMatches: []
                                 }
                             ],
                             metadata: {
-                                averageElo: 1600,
-                                topPlayerElo: 2000,
                                 totalMatches: 150,
                                 mostPlayedDeck: 'Blue-Eyes White Dragon'
                             }
@@ -105,10 +104,7 @@ export default function SeasonSelector({ onSeasonChange, selectedSeasonId, class
     };
 
     const historicalSeasonOptions = seasons.map(season => {
-        const topPlayer = season.players && season.players.length > 0 
-            ? season.players.reduce((top, player) => player.elo > top.elo ? player : top, season.players[0])
-            : null;
-        
+        const topPlayer = season.players.find(player => player.rank === 1);
         return {
             id: season.id,
             label: season.name,

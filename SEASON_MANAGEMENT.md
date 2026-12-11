@@ -2,6 +2,16 @@
 
 The Yu-Gi-Oh! Leaderboard includes a comprehensive season management system that allows administrators to maintain competitive integrity while preserving historical data.
 
+### Using the admin dashboard
+
+**Sync Player Stats** rebuilds wins, losses, streaks and ranks from the active season’s matches. For older leagues that already have previous-season data, enter the actual start date and time in your local timezone when prompted. Manual backups can occur mid-season, so their dates do not identify the start. The public leaderboard labels the count as all-time until a boundary is known.
+
+**Start New Season** records the reset time in `settings/currentSeason`, preserves the previous standings after any due inactivity demotions, and optionally saves an archive in the same Firestore transaction. The peak-rating checkbox applies to the new season's private Elo. The public archive stores tier, LP and final rank. Five new ranked matches determine the next season’s placement. Existing matches remain available in player histories. **Reset All Players** also starts a new stats period, with peaks reset to the starting rating. Public readers can use the season boundary for counts, and dashboard admins need write access to the settings document for a rollover or initial boundary.
+
+### Legacy examples
+
+The rest of this document describes an earlier prototype. The checked-in `scripts/seasonManager.js` runs against an in-memory simulation. Use the Admin dashboard for live Firebase changes. The `season:*` npm scripts shown below are historical examples.
+
 ## Overview
 
 The season system enables periodic resets of player rankings while maintaining complete historical records. This is essential for:
@@ -38,7 +48,7 @@ The season system enables periodic resets of player rankings while maintaining c
 
 ## Usage Methods
 
-### 1. Command Line Interface (Recommended)
+### 1. Prototype command line interface
 
 The CLI provides the most control and is perfect for automated deployment scripts:
 
@@ -297,4 +307,4 @@ For additional help or custom requirements:
 
 ---
 
-**Remember**: Season management operations can significantly impact your leaderboard. Always test thoroughly and communicate changes to your community in advance. 
+**Remember**: Season management operations can significantly impact your leaderboard. Always test thoroughly and communicate changes to your community in advance.

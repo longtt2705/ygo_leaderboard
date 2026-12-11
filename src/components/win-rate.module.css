@@ -1,0 +1,110 @@
+.card {
+  --rate-ink: #c3d5e9;
+  --foil-color: transparent;
+}
+
+.card[data-win-rate-tier="60"] {
+  --rate-ink: #a0eab0;
+  --foil-color: #49c775;
+  --foil-strength: .45;
+}
+.card[data-win-rate-tier="70"] {
+  --rate-ink: #83ebef;
+  --foil-color: #21cbd8;
+  --foil-strength: .53;
+}
+.card[data-win-rate-tier="80"] {
+  --rate-ink: #a5c8ff;
+  --foil-color: #4d8dff;
+  --foil-strength: .61;
+}
+.card[data-win-rate-tier="90"] {
+  --rate-ink: #ffda85;
+  --foil-color: #eca736;
+  --foil-strength: .69;
+}
+.card[data-win-rate-tier="100"] {
+  --rate-ink: #e0b5ff;
+  --foil-color: #b568ff;
+  --foil-strength: .9;
+}
+
+.value {
+  display: inline-block;
+  color: var(--rate-ink);
+  text-shadow: 0 0 .38em color-mix(in srgb, var(--foil-color) 50%, transparent);
+}
+
+/* This film sits over the illustration and beneath the dark text scrim. */
+.foil {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: var(--foil-strength);
+  background: linear-gradient(122deg,
+    color-mix(in srgb, var(--foil-color) 56%, transparent), transparent 36% 64%,
+    color-mix(in srgb, var(--foil-color) 46%, transparent));
+}
+.foil::after {
+  content: '';
+  position: absolute;
+  inset: 0 -38%;
+  background: linear-gradient(116deg,
+    transparent 27%, color-mix(in srgb, var(--foil-color) 65%, transparent) 40%,
+    color-mix(in srgb, var(--rate-ink) 45%, transparent) 43%, transparent 46% 52%,
+    color-mix(in srgb, var(--foil-color) 50%, transparent) 55%, transparent 65%);
+  transform: translateX(-8%);
+}
+
+.card[data-win-rate-tier="100"] .foil {
+  background:
+    radial-gradient(ellipse at 2% 72%, #a53fff9c, transparent 64%),
+    radial-gradient(ellipse at 95% 12%, #9365ff88, transparent 58%);
+}
+.card[data-win-rate-tier="100"] .foil::after {
+  background:
+    repeating-linear-gradient(116deg, transparent 0 6px, #f6dfff26 6px 7px, transparent 7px 10px),
+    linear-gradient(116deg, #7033d9 22%, #b26cff 35%, #e99aff 43%, #9781ff 52%, #7c39d3 65%);
+  mask-image: linear-gradient(116deg, transparent 23%, #0008 34%, #000 40%, #0003 46%, transparent 49% 52%, #0009 55%, transparent 70%);
+}
+
+@supports (background-clip: text) {
+  .card[data-win-rate-tier="100"] .value {
+    color: transparent;
+    text-shadow: none;
+    background-image: linear-gradient(108deg, #bd8bff, #efd0ff 22%, #c28aff 42%, #f6bfff 63%, #ad95ff 82%, #e1acff);
+    background-size: 230% 100%;
+    background-position: 50% center;
+    background-clip: text;
+    filter: drop-shadow(0 0 .18em #b15dffad);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .foil::after { transition: transform 1s ease-out; }
+  .card:is(:hover, :focus-visible) .foil::after { transform: translateX(9%); }
+  .card[data-win-rate-tier="100"] .foil::after { animation: sweep 7s ease-in-out infinite alternate; }
+  .card[data-win-rate-tier="100"] .value { animation: amethyst 3.8s ease-in-out infinite alternate; }
+
+  @keyframes sweep {
+    from { transform: translateX(-16%); }
+    to { transform: translateX(16%); }
+  }
+  @keyframes amethyst {
+    from { background-position: 0% center; }
+    to { background-position: 100% center; }
+  }
+}
+
+@media (forced-colors: active) {
+  .foil { display: none; }
+  .card .value, .card[data-win-rate-tier="100"] .value {
+    color: LinkText;
+    background: none;
+    text-shadow: none;
+    filter: none;
+    animation: none;
+  }
+}

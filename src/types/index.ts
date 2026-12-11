@@ -4,31 +4,49 @@ export interface PlayerDeck {
   isMain: boolean; // Main deck for display
 }
 
-export interface Player {
+export interface LadderPosition {
+  tier: PlayerTier;
+  lp: number;
+}
+
+export interface LadderChange {
+  before: LadderPosition | null;
+  after: LadderPosition | null;
+}
+
+export interface PlayerRating {
+  elo: number;
+  peakElo: number;
+  lastSeasonElo?: number;
+  lastSeasonPeakElo?: number;
+}
+
+export interface Player extends LadderPosition {
+  ladderVersion: 1;
   id: string;
   userId?: string; // Firebase Auth user ID
   name: string;
   avatar: string;
-  elo: number;
+  backgroundImageUrl?: string;
   rank: number;
   wins: number;
   losses: number;
   winRate: number;
-  tier: PlayerTier;
+  lastRankedAt?: number; // Epoch milliseconds at the start of this inactivity period
+  migrationRank?: number; // Original standing among players tied after conversion
   locals: string[]; // Array of local IDs
   decks: PlayerDeck[]; // Array of player's decks
   mainDeck?: string; // Main deck archetype name for backward compatibility
   totalMatches: number;
   streak: number; // Current win/loss streak
-  peakElo: number;
   recentMatches: Match[];
   // Last season statistics
-  lastSeasonElo?: number; // ELO from previous season
-  lastSeasonPeakElo?: number; // Peak ELO achieved in previous season
+  lastSeasonTier?: PlayerTier;
   lastSeasonRank?: number; // Final rank from previous season
 }
 
 export interface Match {
+  ladderVersion: 1;
   id: string;
   player1Id: string;
   player2Id: string;
@@ -37,17 +55,24 @@ export interface Match {
   player1Deck: string;
   player2Deck: string;
   winnerId: string;
-  loserElo: number;
-  winnerElo: number;
-  eloChange: number;
-  dominantWinBonus?: number;
-  streakBonus?: number;
-  bountyBonus?: number;
+  player1Ladder?: LadderChange;
+  player2Ladder?: LadderChange;
   date: Date;
   duration: number; // in minutes
   matchType: MatchType;
   winnerScore: number;
   loserScore: number;
+}
+
+export interface MatchRating {
+  loserElo: number;
+  winnerElo: number;
+  eloChange: number;
+  player1EloChange?: number;
+  player2EloChange?: number;
+  dominantWinBonus?: number;
+  streakBonus?: number;
+  bountyBonus?: number;
 }
 
 export interface MatchHistory {
@@ -82,8 +107,6 @@ export enum MatchType {
 
 export interface LeaderboardStats {
   totalPlayers: number;
-  averageElo: number;
-  topPlayerElo: number;
   totalMatches: number;
   mostPlayedDeck: string;
 }
@@ -117,6 +140,7 @@ export interface DeckArchetype {
 }
 
 export interface Snapshot {
+  ladderVersion: 1;
   id: string;
   name: string;
   startDate: Date;
@@ -125,8 +149,6 @@ export interface Snapshot {
   totalPlayers: number;
   players: Player[]; // Full player data at the time of snapshot
   metadata?: {
-    averageElo: number;
-    topPlayerElo: number;
     totalMatches: number;
     mostPlayedDeck: string;
   };

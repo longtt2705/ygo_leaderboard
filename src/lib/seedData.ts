@@ -1,6 +1,7 @@
+import { fromElo } from './ladder';
 import { createPlayer, createMatch, createLocal } from './firebaseService';
 import { Player, Match, MatchType } from '@/types';
-import { getTierFromElo, generateAvatarUrl } from './utils';
+import { generateAvatarUrl } from './utils';
 
 // Popular Yu-Gi-Oh deck archetypes
 const deckArchetypes = [
@@ -71,7 +72,7 @@ export async function seedDatabase() {
       const losses = Math.floor(Math.random() * 150) + 20;
       const totalMatches = wins + losses;
       const winRate = parseFloat(((wins / totalMatches) * 100).toFixed(1));
-      const tier = getTierFromElo(elo);
+      const position = fromElo(elo);
       const deckArchetype = deckArchetypes[Math.floor(Math.random() * deckArchetypes.length)];
       
       // Randomly assign 1-3 locals to each player
@@ -82,12 +83,12 @@ export async function seedDatabase() {
       const playerData: Omit<Player, 'id'> = {
         name,
         avatar: generateAvatarUrl(name),
-        elo,
+        ladderVersion: 1,
         rank: 0, // Will be calculated when fetched
         wins,
         losses,
         winRate,
-        tier,
+        ...position,
         locals: playerLocals,
         decks: [{
           archetypeId: `archetype-${Math.floor(Math.random() * deckArchetypes.length)}`,
@@ -97,11 +98,11 @@ export async function seedDatabase() {
         mainDeck: deckArchetype, // For backward compatibility
         totalMatches,
         streak: Math.floor(Math.random() * 20) - 10, // -10 to +10 streak
-        peakElo: elo + Math.floor(Math.random() * 300),
+        lastRankedAt: Date.now(),
         recentMatches: [] // Will be populated separately
       };
       
-      const playerId = await createPlayer(playerData);
+      const playerId = await createPlayer(playerData, { elo, peakElo: elo + Math.floor(Math.random() * 300) });
       createdPlayers.push(playerId);
       console.log(`Created player: ${name} (ID: ${playerId})`);
     }
@@ -117,7 +118,6 @@ export async function seedDatabase() {
       if (player1Id === player2Id) continue;
       
       const winnerId = Math.random() > 0.5 ? player1Id : player2Id;
-      const eloChange = Math.floor(Math.random() * 30) + 10; // 10-40 ELO change
       
       const matchData: Omit<Match, 'id'> = {
         player1Id,
@@ -127,9 +127,7 @@ export async function seedDatabase() {
         player1Deck: deckArchetypes[Math.floor(Math.random() * deckArchetypes.length)],
         player2Deck: deckArchetypes[Math.floor(Math.random() * deckArchetypes.length)],
         winnerId,
-        loserElo: Math.floor(Math.random() * 1500) + 1000,
-        winnerElo: Math.floor(Math.random() * 1500) + 1000,
-        eloChange,
+        ladderVersion: 1,
         date: new Date(Date.now() - Math.random() * 30 * 24 * 60 * 60 * 1000), // Random date within last 30 days
         duration: Math.floor(Math.random() * 45) + 15, // 15-60 minutes
         matchType: matchTypes[Math.floor(Math.random() * matchTypes.length)],

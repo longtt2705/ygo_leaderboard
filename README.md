@@ -5,10 +5,10 @@ A modern, competitive ranking system for local Yu-Gi-Oh! tournaments and matches
 ## ✨ Features
 
 ### 🏆 Core Functionality
-- **Dynamic Leaderboard**: Real-time player rankings with ELO-based scoring system
+- **Dynamic Leaderboard**: Live standings by tier and LP, including inactivity demotions
 - **Player Profiles**: Detailed individual statistics, match history, and deck information
-- **Tier System**: 8-tier ranking system from Bronze to Challenger
-- **Match History**: Comprehensive tracking of wins, losses, and rating changes
+- **Tier System**: 11 tiers from Wood to Challenger
+- **Match History**: Comprehensive tracking of wins, losses, and LP changes
 - **Deck Archetypes**: Support for popular Yu-Gi-Oh! deck types
 
 ### 🎨 User Interface
@@ -18,7 +18,7 @@ A modern, competitive ranking system for local Yu-Gi-Oh! tournaments and matches
 - **Professional Typography**: Clean, readable fonts with proper hierarchy
 
 ### 📊 Statistics & Analytics
-- **ELO Rating System**: Industry-standard rating calculation
+- **Private Elo**: Admins can view ratings in player details
 - **Win Rate Tracking**: Visual progress bars and percentage displays
 - **Streak Indicators**: Current winning/losing streaks
 - **Peak Rating**: Historical highest rating achievement
@@ -70,14 +70,20 @@ npm start
 
 ### Main Leaderboard
 - View the current #1 ranked player with detailed statistics
-- Browse top contenders (ranks 2-5) in an attractive card layout
-- Scroll through the full rankings table for all players
+- View contender cards for the players ranked second and third
+- Browse the table for ranks 4 and below and players completing placement matches
 
 ### Player Profiles
 - Click on any player name or avatar to view their detailed profile
 - See comprehensive match history with win/loss records
-- Track rating changes over time
+- Track LP gains, losses and tier changes in recorded matches
 - View deck archetype preferences and performance
+
+### Archetype catalog
+
+Deck suggestions use the names from the [YGOPRODeck archetype API](https://ygoprodeck.com/api-guide/#all-card-archetypes). The **Sync archetype catalog** GitHub Actions workflow runs daily at 03:17 UTC and can also be run from the Actions tab. It publishes changed names to `archetypes.json` at the root of the dedicated `archetype-data` branch. The workflow needs repository contents write access. A failed download, invalid name, empty list, or loss of more than 10% of the previous names aborts publication.
+
+`GET /api/archetypes` returns a JSON array of names. It caches the validated publication for an hour and serves the bundled seed if there is no available cached publication. To verify the sync locally, run `node scripts/sync-archetypes.mjs /tmp/archetypes.json` and compare the output with `src/data/archetypes.json`. Admins can open **Deck Archetypes** to save shared artwork on a synced or custom archetype. These settings live in Firestore and survive catalog refreshes.
 
 ### Navigation
 - Use the navigation buttons to move between views
@@ -96,7 +102,7 @@ yugioh-leaderboard/
 │   ├── components/            # Reusable UI components
 │   │   ├── ui/               # Base UI components (Avatar, etc.)
 │   │   ├── TopPlayer.tsx     # Featured #1 player component
-│   │   ├── FeaturedPlayers.tsx # Top 4 players grid
+│   │   ├── FeaturedPlayers.tsx # Top contender cards
 │   │   └── LeaderboardTable.tsx # Main rankings table
 │   ├── lib/                  # Utility functions and data
 │   │   ├── utils.ts          # Helper functions and ELO calculations
@@ -108,24 +114,15 @@ yugioh-leaderboard/
 └── README.md               # This file
 ```
 
-## 🧮 ELO Rating System
+## Ranked ladder
 
-The leaderboard uses a sophisticated ELO rating system:
+The fifth ranked match places a duelist. Wood through Diamond promote at 100 LP and carry excess points into the next tier. A loss from positive LP stops at zero. Another loss at zero drops one tier with the deduction applied from 100 LP. Wood has a floor of zero.
 
-- **K-Factor Calculation**: Dynamic K-factor based on player experience and rating
-- **Expected Score**: Mathematical prediction of match outcomes
-- **Rating Changes**: Balanced gain/loss system preventing rating inflation
-- **Tier Boundaries**: Automatic tier assignment based on rating ranges
+Master, Grandmaster and Challenger share a cumulative LP pool with thresholds of 0, 200 and 400. Crossing either upper threshold changes the title immediately. A loss from Master 0 LP returns the duelist to Diamond. Ranked results use each player's signed Elo adjustment, including the winner's bonuses.
 
-### Tier System
-- 🥉 **Bronze**: 1000-1199 LP
-- 🥈 **Silver**: 1200-1399 LP  
-- 🥇 **Gold**: 1400-1599 LP
-- 💎 **Platinum**: 1600-1799 LP
-- 💠 **Diamond**: 1800-1999 LP
-- ⭐ **Master**: 2000-2199 LP
-- 🏆 **Grandmaster**: 2200-2399 LP
-- 👑 **Challenger**: 2400+ LP
+Every 14 full days since the last ranked match costs one tier down to Wood. The player keeps progress within the tier up to the destination tier's maximum. Inactivity leaves private Elo intact. Archived standings preserve the positions at the time of the snapshot.
+
+During conversion, 1,500 Elo in Gold becomes Gold 50 LP and 2,830 Elo in Challenger becomes Challenger 830 LP. The migration determines each player's last ranked match and previews the effective standings before an operator applies the changes. See the [Firebase setup and migration guide](FIREBASE_SETUP.md).
 
 ## 🎯 Future Enhancements
 

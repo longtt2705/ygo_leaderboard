@@ -1,0 +1,21 @@
+.field { position: relative; min-width: 0; }
+.input { display: block; width: 100%; min-height: 42px; padding: 9px 39px 9px 36px; border: 1px solid #617286; border-radius: 5px; background: #101a28; color: #f5f2e9; font: inherit; }
+.input::placeholder { color: #a6b7c8; }
+.input:focus { border-color: #dec185; outline: 2px solid #d7b76c4d; outline-offset: 1px; }
+.input:disabled, .toggle:disabled { opacity: .6; }
+.search { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #97afb9; pointer-events: none; }
+.toggle { position: absolute; inset: 1px 1px 1px auto; display: grid; width: 35px; place-items: center; color: #c4d1d9; cursor: pointer; }
+.toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.popup { display: flex; flex-direction: column; position: absolute; z-index: 15; inset-inline: 0; top: calc(100% + 4px); overflow: hidden; border: 1px solid #827454; border-radius: 4px; background: #142030; color: #f0f2f3; box-shadow: 0 10px 24px #050a1280; }
+.popup[data-above=true] { top: auto; bottom: calc(100% + 4px); }
+.heading { flex: none; display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-bottom: 1px solid #344456; background: #1c2938; font-size: .75rem; font-weight: 600; color: #e8c985; }
+.heading span { margin-left: auto; color: #b9c6d2; font-variant-numeric: tabular-nums; font-weight: 450; }
+.options { position: relative; overflow-y: auto; overscroll-behavior: contain; min-height: 0; list-style: none; padding: 3px; margin: 0; scrollbar-color: #576b7b #162232; }
+.option { display: flex; align-items: center; gap: 8px; min-height: 37px; padding: 6px 10px; border-left: 2px solid transparent; color: #e0e8ee; overflow-wrap: anywhere; font-size: .875rem; cursor: pointer; }
+.option svg { flex: none; color: #e8c985; }
+.option svg:last-child, .option small { margin-left: auto; }
+.option small { flex: none; color: #aecad1; font-size: .69rem; }
+.option[data-active=true] { border-left-color: #e6c47f; background: #2a3b4b; color: white; }
+@media (hover:hover) { .option:hover { background: #253544; } }
+.empty { margin: 0; padding: 10px 12px; color: #bfccd6; font-size: .82rem; }
+@media (max-width: 600px) { .option { min-height: 43px; } }

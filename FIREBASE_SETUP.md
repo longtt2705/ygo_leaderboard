@@ -25,7 +25,7 @@
 
 1. Go to **Firestore Database** in the left sidebar
 2. Click "Create database"
-3. Choose "Start in test mode" (we'll secure it later)
+3. Choose production mode and deploy the repository rules in Step 7.
 4. Select your preferred location
 5. Click "Done"
 
@@ -56,7 +56,7 @@
 
 ## Step 6: Create Admin User
 
-Since this is an admin-only system, you need to create your admin account:
+Create a Firebase Authentication account for the organizer using either method below.
 
 ### Option 1: Using Firebase Console
 1. Go to **Authentication** > **Users**
@@ -68,49 +68,58 @@ Since this is an admin-only system, you need to create your admin account:
 1. Just use the "Sign in with Google" button on the login page
 2. Your Google account will be automatically added
 
-## Step 7: Secure Firestore Rules (Optional but Recommended)
+### Grant organizer access
 
-1. Go to **Firestore Database** > **Rules**
-2. Replace the rules with:
-   ```javascript
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       // Only authenticated users can read/write
-       match /{document=**} {
-         allow read, write: if request.auth != null;
-       }
-     }
-   }
+In the Firebase console or with trusted Admin SDK credentials, create an empty document at `admins/<Firebase Authentication UID>` for each organizer. The document's existence grants admin access, including Elo details. Removing it revokes that access. Other signed-in accounts can maintain their own profile.
+
+### Link an existing duelist to a sign-in
+
+An organizer with Firestore project access can link an existing leaderboard entry. Players can find their Firebase account ID in **My profile → Link my existing duelist to this account**.
+
+1. Verify the player’s identity and the public profile they use for matches. Confirm their account ID against the user in Firebase Authentication.
+2. In Firestore, open the `players` collection and the document whose ID is the last segment of the player’s public `/player/<id>` URL. Check that its existing `userId` is empty or absent, and query `players` for documents with `userId` equal to the intended UID. Also check for a legacy player document whose ID is that UID. Resolve a conflicting association with the affected players before making changes.
+3. Set the existing document’s `userId` string to the verified Firebase UID. This keeps its player ID, recorded matches, and standings together.
+4. Ask the player to select **Check for a linked profile** in My profile or reload the page.
+
+## Step 7. Deploy rules and migrate existing data
+
+Install the Firebase CLI and authenticate with project access. Use Application Default Credentials for the migration script, for example by running `gcloud auth application-default login` with an account that has Firestore data access. Set `PROJECT_ID` to the exact target project.
+
+1. Run a read-only preview. This scans the players, matches and snapshots collections, validates conversions and reports document counts. Compare each player’s existing rank and tier with their starting LP and projected standing after inactivity. Placement players have no published standing. Retain a Firestore export or existing backup before changing production data.
+
+   ```bash
+   npx tsx scripts/migrate-ladder.ts --project "$PROJECT_ID"
    ```
-3. Click "Publish"
 
-## Step 8: Run the Application
+2. Deploy the checked-in rules and indexes before converting data or releasing the new client. Wait for the composite indexes to finish building. The rules publish versioned ladder documents and keep older rows private during the transition. The previous client will lose access to its legacy queries.
+
+   ```bash
+   firebase deploy --only firestore:rules,firestore:indexes --project "$PROJECT_ID"
+   ```
+
+3. Convert the target project. During this window, pause other Admin SDK imports or direct console edits. The migration locks application writes to players, matches, snapshots and the current season. Each public row and its private rating copy commit in one transaction. An interrupted run can resume with the same command and the original cutover time. If the script reports a document conflict, inspect that document and its private counterpart before retrying.
+
+   ```bash
+   npx tsx scripts/migrate-ladder.ts --project "$PROJECT_ID" --apply
+   npx tsx scripts/migrate-ladder.ts --project "$PROJECT_ID"
+   ```
+
+4. Confirm the preview reports zero pending rows and `settings/ladderMigration.status` is `complete`. Release the updated client. Check a public leaderboard and an organizer's Elo detail panel. On an empty project with no historical players, matches or snapshots, deploying the rules/indexes and granting the organizer role is sufficient.
+
+The migration preserves stored tiers and converts progress within each tier to LP. It reconstructs the old standing for tied players and preserves stored archive order and ranks. Inactivity starts at the most recent dated ranked match in either seat, or at cutover when the history has no qualifying result. Older matches keep their recorded scores. Public LP changes are recorded starting with the new ladder.
+
+Private Elo is stored in `playerRatings`, `matchRatings` and `snapshotRatings`. Public list queries on `players`, `matches` and `snapshots` must include `where('ladderVersion', '==', 1)`. Owners can edit display fields on their own profile. Match results, rank data, archives and rating writes require an organizer. Only trusted project operators can grant organizers or manage the migration lock.
+
+## Step 8. Run the application
 
 ```bash
 npm run dev
 ```
 
-The application will now require authentication before showing the leaderboard. Only users you've added to Firebase Authentication can access the admin panel.
+To exercise migration and access control locally, use a demo project and the Firestore emulator.
 
-## Features Available
+```bash
+firebase emulators:exec --only firestore --project demo-ladder 'npx tsx --test scripts/ladder-migration.test.ts'
+```
 
-- **Admin Authentication**: Email/password and Google sign-in
-- **Real-time Data**: Firestore integration for live updates
-- **Player Management**: CRUD operations for players
-- **Match Recording**: Track match results and ELO changes
-- **Leaderboard**: Automatic ranking and tier calculation
-
-## Security Notes
-
-- The current setup allows any authenticated user to access the admin panel
-- For production use, consider implementing role-based access control
-- Regularly review your Firebase security rules
-- Monitor authentication logs in Firebase Console
-
-## Troubleshooting
-
-- **"Firebase not initialized"**: Check your `.env.local` file
-- **Authentication errors**: Verify your Firebase Auth configuration
-- **Permission denied**: Check your Firestore security rules
-- **Build errors**: Ensure all environment variables are set 
+If a deployed query reports a missing index, check the index build status in Firestore. For a permission error, check the deployed rules, the user's `admins/<uid>` document for organizer actions, and the migration status.

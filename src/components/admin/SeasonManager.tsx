@@ -127,10 +127,8 @@ export default function SeasonManager({ onSeasonChange }: SeasonManagerProps) {
                 showMessage('No seasons found.', 'info');
             } else {
                 const seasonList = seasons.slice(0, 5).map((season, index) => {
-                    const topPlayer = season.players && season.players.length > 0
-                        ? season.players.reduce((top, p) => p.elo > top.elo ? p : top, season.players[0])
-                        : null;
-                    return `${index === 0 ? '👑' : '  '} ${season.name} - Champion: ${topPlayer?.name || 'N/A'} (${topPlayer?.elo || 0} ELO)`;
+                    const topPlayer = season.players.find(player => player.rank === 1);
+                    return `${index === 0 ? '👑' : '  '} ${season.name} - Champion: ${topPlayer?.name || 'N/A'}`;
                 }).join('\n');
 
                 alert(`Recent Seasons:\n\n${seasonList}\n\n${seasons.length > 5 ? `... and ${seasons.length - 5} more seasons` : ''}`);

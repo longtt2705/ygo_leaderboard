@@ -1,0 +1,86 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function admin() {
+      return request.auth != null && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function writesOpen() {
+      let lock = /databases/$(database)/documents/settings/ladderMigration;
+      return !exists(lock) || get(lock).data.status == 'complete';
+    }
+    function published() {
+      return resource.data.get('ladderVersion', 0) == 1;
+    }
+    function publicPlayer() {
+      return request.resource.data.ladderVersion == 1 && request.resource.data.keys().hasOnly([
+        'id', 'userId', 'name', 'avatar', 'backgroundImageUrl', 'rank', 'wins', 'losses',
+        'winRate', 'tier', 'lp', 'locals', 'decks', 'mainDeck', 'totalMatches', 'streak',
+        'recentMatches', 'lastSeasonRank', 'lastSeasonTier', 'lastRankedAt', 'migrationRank',
+        'createdAt', 'updatedAt', 'ladderVersion'
+      ]);
+    }
+    function profileFieldsValid() {
+      let p = request.resource.data;
+      return p.name is string && p.name.size() > 0 && p.decks is list && p.locals is list &&
+        p.get('mainDeck', '') is string && p.get('avatar', '') is string && p.get('backgroundImageUrl', '') is string;
+    }
+    function initialProfile(id) {
+      let p = request.resource.data;
+      return request.auth != null && id == request.auth.uid && p.userId == id && profileFieldsValid() &&
+        p.lp == 0 && p.tier == 'silver' && p.rank == 0 && p.wins == 0 && p.losses == 0 &&
+        p.winRate == 0 && p.totalMatches == 0 && p.streak == 0 && p.recentMatches == [] &&
+        !p.keys().hasAny(['migrationRank', 'lastRankedAt', 'lastSeasonTier', 'lastSeasonRank', 'id']);
+    }
+    function ownsProfile(id) {
+      let owner = resource.data.get('userId', '');
+      return request.auth != null && (owner == request.auth.uid ||
+        (id == request.auth.uid && (owner == '' || owner == null)));
+    }
+    match /admins/{uid} {
+      allow get: if request.auth != null && uid == request.auth.uid;
+    }
+    match /players/{id} {
+      allow list: if resource.data.ladderVersion == 1;
+      allow get: if resource == null || published();
+      allow create: if writesOpen() && publicPlayer() && (admin() || initialProfile(id));
+      allow update: if writesOpen() && published() && publicPlayer() && (admin() ||
+        (ownsProfile(id) && profileFieldsValid() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'avatar', 'backgroundImageUrl', 'locals', 'decks', 'mainDeck', 'updatedAt'
+        ])));
+      allow delete: if writesOpen() && admin() && published();
+    }
+    match /matches/{id} {
+      allow list: if resource.data.ladderVersion == 1;
+      allow get: if resource == null || published();
+      allow create, update: if writesOpen() && admin() && (resource == null || published()) &&
+        request.resource.data.ladderVersion == 1 && request.resource.data.keys().hasOnly([
+          'id', 'player1Id', 'player2Id', 'player1Name', 'player2Name', 'player1Deck', 'player2Deck',
+          'winnerId', 'date', 'createdAt', 'duration', 'matchType', 'winnerScore', 'loserScore',
+          'ladderVersion', 'player1Ladder', 'player2Ladder'
+        ]);
+      allow delete: if writesOpen() && admin() && published();
+    }
+    match /snapshots/{id} {
+      allow list: if resource.data.ladderVersion == 1;
+      allow get: if resource == null || published();
+      allow create, update: if writesOpen() && admin() && (resource == null || published()) &&
+        request.resource.data.ladderVersion == 1 && request.resource.data.keys().hasOnly([
+          'id', 'name', 'startDate', 'endDate', 'createdAt', 'totalPlayers', 'players', 'metadata', 'ladderVersion'
+        ]) && request.resource.data.get('metadata', {}).keys().hasOnly(['totalMatches', 'mostPlayedDeck']);
+      allow delete: if writesOpen() && admin() && published();
+    }
+    match /{privateCollection}/{id} {
+      allow read: if privateCollection in ['playerRatings', 'matchRatings', 'snapshotRatings'] && admin();
+      allow write: if privateCollection in ['playerRatings', 'matchRatings', 'snapshotRatings'] && admin() && writesOpen();
+    }
+    match /settings/currentSeason {
+      allow get: if true;
+      allow create, update: if admin() && writesOpen() &&
+        request.resource.data.keys().hasOnly(['startedAt', 'number', 'name']);
+    }
+    match /{catalog}/{id} {
+      allow read: if catalog in ['locals', 'deckArchetypes'];
+      allow write: if catalog in ['locals', 'deckArchetypes'] && admin();
+    }
+  }
+}
