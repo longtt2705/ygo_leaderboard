@@ -3,6 +3,8 @@
 import './podium.css';
 import { useEffect, useState } from 'react';
 import { Archive, ChevronDown, Layers3, RefreshCw, ScrollText, Swords, Users } from 'lucide-react';
+import { StandingsNotice } from '@/components/StandingsNotice';
+import type { StandingsPreview } from '@/lib/standingsPreview';
 import { PublicHeader } from '@/components/PublicHeader';
 import { FeaturedPlayers } from '@/components/FeaturedPlayers';
 import { LeaderboardTable } from '@/components/LeaderboardTable';
@@ -11,6 +13,8 @@ import { PODIUM_SIZE } from '@/lib/utils';
 import type { DeckArchetype, Player, Snapshot } from '@/types';
 
 export default function Home() {
+  const [previewUntil, setPreviewUntil] = useState<number | null>(null);
+  const [checkingPreview, setCheckingPreview] = useState(true);
   const [livePlayers, setLivePlayers] = useState<Player[] | null>(null);
   const [liveMatches, setLiveMatches] = useState<{ matchCount: number; allTime: boolean; seasonName: string | null } | null>(null);
   const [archetypes, setArchetypes] = useState<DeckArchetype[]>([]);
@@ -21,6 +25,34 @@ export default function Home() {
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
+    const controller = new AbortController();
+    async function checkPreview() {
+      try {
+        if (Date.now() >= Date.parse('2026-12-12T15:00:00+07:00')) return;
+        const response = await fetch('/api/standings-preview', { cache: 'no-store', signal: controller.signal });
+        if (response.status !== 200) return;
+        const data: Omit<StandingsPreview, 'history' | 'locals'> & { expiresAt: number } = await response.json();
+        if (controller.signal.aborted || data.expiresAt <= Date.now()) return;
+        setLivePlayers(data.players);
+        setLiveMatches({ matchCount: data.matchCount, allTime: data.allTime, seasonName: data.seasonName });
+        setArchetypes(data.archetypes);
+        setSnapshots(data.snapshots.map(season => ({
+          ...season, startDate: new Date(season.startDate), endDate: new Date(season.endDate),
+          createdAt: new Date(season.createdAt),
+        })));
+        setPreviewUntil(data.expiresAt);
+      } catch {
+        // Use the normal Firestore connection if the preview is unavailable.
+      } finally {
+        if (!controller.signal.aborted) setCheckingPreview(false);
+      }
+    }
+    void checkPreview();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (checkingPreview || previewUntil) return;
     let active = true;
     let lastRecord = '';
     let countRequest = 0;
@@ -54,7 +86,7 @@ export default function Home() {
     }
     void readDetails();
     return () => { active = false; unsubscribe(); };
-  }, [revision]);
+  }, [revision, checkingPreview, previewUntil]);
 
   function refresh() {
     setError('');
@@ -90,7 +122,7 @@ export default function Home() {
               </select>
               <ChevronDown size={14} aria-hidden />
             </div>
-            <button type="button" className="duel-refresh" onClick={refresh} disabled={refreshing} aria-label="Refresh leaderboard" title="Refresh leaderboard"><RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} aria-hidden /></button>
+            {!previewUntil && <button type="button" className="duel-refresh" onClick={refresh} disabled={refreshing} aria-label="Refresh leaderboard" title="Refresh leaderboard"><RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} aria-hidden /></button>}
           </div>
         </div>
         <div className="duel-season-meta">
@@ -98,6 +130,7 @@ export default function Home() {
           <span><Swords size={15} aria-hidden /><b>{matchCount?.toLocaleString() ?? '—'}</b> {matchCount === 1 ? 'match' : 'matches'}{!snapshot && liveMatches?.allTime ? ' all time' : ''}</span>
           {snapshot && <span className="duel-season-dates">{snapshot.startDate.toLocaleDateString()} – {snapshot.endDate.toLocaleDateString()}</span>}
         </div>
+        {previewUntil && <StandingsNotice expiresAt={previewUntil} />}
         {error && <div className="duel-state" role="alert"><p>{error}</p><button className="duel-state-button" onClick={refresh}>Try again</button></div>}
         {!error && players === null && <div className="duel-state" role="status">Loading standings…</div>}
         {players?.length === 0 && !error && <div className="duel-state"><ScrollText size={28} aria-hidden /><h2>No duelists this season</h2><p>The standings will appear when players join.</p></div>}

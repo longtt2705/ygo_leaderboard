@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Layers3, Swords } from 'lucide-react';
+import { StandingsNotice } from '@/components/StandingsNotice';
+import { getStandingsPreview } from '@/lib/standingsPreview';
 import { PlayerProfileControls } from './PlayerProfileControls';
 import { PlayerArtwork } from '@/components/PlayerArtwork';
 import { DuelistAvatar, MatchRecord, PlayerLocals, TierMark } from '@/components/DuelistIdentity';
@@ -51,7 +53,12 @@ function DuelRow({ match, playerId }: { match: Match; playerId: string }) {
 
 export default async function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [player, history, locals, archetypes] = await Promise.all([
+  const preview = await getStandingsPreview();
+  const [player, history, locals, archetypes] = preview ? [
+    preview.players.find(player => player.id === id) ??
+      preview.snapshots.flatMap(season => season.players).find(player => player.id === id),
+    preview.history[id] ?? [], preview.locals, preview.archetypes,
+  ] as const : await Promise.all([
     getAllPlayers().then(players => players.find(player => player.id === id)), getPlayerMatches(id, 10).catch(() => null), getAllLocals().catch(() => []), getAllDeckArchetypes().catch(() => []),
   ]);
   if (!player) notFound();
@@ -68,6 +75,7 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
     <main className={`duel-page ${styles.page}`}>
       <div className="duel-shell">
         <Link href="/" className={styles.back}><ArrowLeft size={16} /> Leaderboard</Link>
+        {preview && <StandingsNotice expiresAt={preview.expiresAt} />}
         <section className={styles.identity} data-frame-tier={getRankedTier(player)} aria-labelledby="player-name">
           <div className={`ranked-frame-face ${styles.identityFace}`}>
             <div className={styles.art}><PlayerArtwork player={player} archetypes={archetypes} priority /></div>
@@ -82,8 +90,8 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
             <dl className={styles.stats}>{stats.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
           </div>
         </section>
-        <PlayerProfileControls key={id} playerId={id} rank={player.rank} tier={player.tier} lp={player.lp}
-          wins={player.wins} losses={player.losses} />
+        {!preview && <PlayerProfileControls key={id} playerId={id} rank={player.rank} tier={player.tier} lp={player.lp}
+          wins={player.wins} losses={player.losses} />}
         <div className={styles.columns}>
           <section className={styles.roster} aria-labelledby="deck-roster">
             <h2 id="deck-roster"><Layers3 size={20} /> Deck roster</h2>
