@@ -20,6 +20,13 @@ export function DuelistAvatar({ player, className = '' }: { player: Player; clas
   );
 }
 
+export function DogBadge() {
+  return (
+    <Image className="duel-dog-badge" src="/dog-tier.webp" width={32} height={32}
+      alt="Bottom two" title="Bottom two" unoptimized />
+  );
+}
+
 export function TierMark({ player }: { player: Player }) {
   const label = getRankedTier(player) ?? 'Unranked';
   return (

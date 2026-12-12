@@ -210,6 +210,13 @@
   clip-path: polygon(50% 0, 100% 30%, 50% 100%, 0 30%);
   background: repeating-linear-gradient(101deg, #b28a5c 0 2px, #7a5539 3px 4px);
 }
+.duel-dog-badge {
+  flex: none;
+  width: clamp(22px, 1.2em, 36px);
+  height: auto;
+  margin-inline-start: .3em;
+  filter: drop-shadow(0 1px 2px #0c0609);
+}
 [data-streak-fire=orange] { --streak-fire: #ff942e; --streak-ink: #ffca89; }
 [data-streak-fire=red] { --streak-fire: #ff454e; --streak-ink: #ffac9c; }
 [data-streak-fire=blue] { --streak-fire: #369cff; --streak-ink: #a1d9ff; }
@@ -240,6 +247,11 @@
 .standings-unranked .standings-art::after {
   background: linear-gradient(100deg, #04070cf5, #060a10e9 35%, #04070cf5);
 }
+[data-bottom-two] .standings-art::after {
+  background: linear-gradient(100deg, #481c24ed, #351922ca 30%, #231722e0 65%, #161622ee);
+  border-inline-start: 3px solid #e47862;
+}
+.duel-standings [data-bottom-two] .standings-rank { color: #ffb49d; }
 .duel-standings tbody tr:nth-child(3n + 2) img[data-field-art] { object-position: center 54%; }
 .duel-standings tbody tr:nth-child(3n) img[data-field-art] { object-position: center 66%; }
 .duel-standings tbody tr:is(:hover, :focus-within) .standings-art img { filter: brightness(1.12); }
@@ -259,7 +271,7 @@
 .standings-player { display: flex; align-items: center; gap: 8px; width: fit-content; }
 .standings-player:hover strong { color: var(--duel-gold); }
 .standings-player .duel-avatar { --avatar-size: 42px; }
-.standings-player strong { display: block; font-size: .96rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.standings-player strong { display: flex; align-items: center; font-size: .96rem; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
 .standings-player > div > span, .standings-record small, .standings-points small { color: var(--duel-muted); font-size: .72rem; }
 .standings-player > div > span { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .standings-record small, .standings-points > span + small { display: block; }

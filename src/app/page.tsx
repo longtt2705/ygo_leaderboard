@@ -97,8 +97,9 @@ export default function Home() {
   const snapshot = snapshots.find(season => season.id === selectedId);
   const players = snapshot?.players ?? livePlayers;
   const ranked = players?.filter(player => player.rank > 0) ?? [];
-  // Old snapshots can store the roster in document order. Use their frozen ranks.
-  if (snapshot) ranked.sort((a, b) => a.rank - b.rank);
+  // Frozen standings can store the roster in document order.
+  if (snapshot || previewUntil) ranked.sort((a, b) => a.rank - b.rank);
+  const bottomTwoIds = new Set(ranked.length >= 2 ? ranked.slice(-2).map(player => player.id) : []);
   const podium = ranked.filter(player => player.rank <= PODIUM_SIZE);
   const remaining = [...ranked.filter(player => player.rank > PODIUM_SIZE), ...(players?.filter(player => !player.rank) ?? [])];
   const playerCount = snapshot?.totalPlayers ?? players?.length;
@@ -134,10 +135,10 @@ export default function Home() {
         {error && <div className="duel-state" role="alert"><p>{error}</p><button className="duel-state-button" onClick={refresh}>Try again</button></div>}
         {!error && players === null && <div className="duel-state" role="status">Loading standings…</div>}
         {players?.length === 0 && !error && <div className="duel-state"><ScrollText size={28} aria-hidden /><h2>No duelists this season</h2><p>The standings will appear when players join.</p></div>}
-        <FeaturedPlayers players={podium} archetypes={archetypes} />
+        <FeaturedPlayers players={podium} archetypes={archetypes} bottomTwoIds={bottomTwoIds} />
         {remaining.length > 0 && <section className="duel-section" aria-labelledby="standings-heading">
           <h2 id="standings-heading" className="duel-section-heading">{ranked.length ? 'Remaining standings' : 'Placement standings'}</h2>
-          <LeaderboardTable players={remaining} archetypes={archetypes} />
+          <LeaderboardTable players={remaining} archetypes={archetypes} bottomTwoIds={bottomTwoIds} />
         </section>}
       </main>
       <footer className="duel-footer"><div className="duel-shell">Yu-Gi-Oh! Local Leaderboard</div></footer>

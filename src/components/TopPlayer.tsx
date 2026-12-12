@@ -4,7 +4,7 @@ import { Layers3 } from 'lucide-react';
 import { getPrimaryDeck } from '@/lib/decks';
 import { getRankedTier, getWinRateTier } from '@/lib/utils';
 import type { DeckArchetype, Player } from '@/types';
-import { DuelistAvatar, getStreakFire, MatchRecord, Streak, TierMark } from './DuelistIdentity';
+import { DogBadge, DuelistAvatar, getStreakFire, MatchRecord, Streak, TierMark } from './DuelistIdentity';
 import { PlayerArtwork } from './PlayerArtwork';
 import fireStyles from './streak-fire.module.css';
 import winRateStyles from './win-rate.module.css';
@@ -12,9 +12,10 @@ import winRateStyles from './win-rate.module.css';
 interface TopPlayerProps {
   player: Player;
   archetypes: DeckArchetype[];
+  isBottomTwo: boolean;
 }
 
-export function TopPlayer({ player, archetypes }: TopPlayerProps) {
+export function TopPlayer({ player, archetypes, isBottomTwo }: TopPlayerProps) {
   const champion = player.rank === 1;
   const deck = getPrimaryDeck(player);
   const fire = getStreakFire(player.streak);
@@ -52,7 +53,7 @@ export function TopPlayer({ player, archetypes }: TopPlayerProps) {
           <div className="duel-podium-identity">
             <DuelistAvatar player={player} />
             <div className="duel-podium-name">
-              <h2 className="duel-heading">{player.name}</h2>
+              <h2 className="duel-heading">{player.name}{isBottomTwo && <DogBadge />}</h2>
               <TierMark player={player} />
             </div>
           </div>

@@ -165,7 +165,7 @@
 .duel-avatar[data-frame=challenger] + .duel-podium-name { padding-block-start: calc(.58 * var(--avatar-size)); }
 .duel-avatar[data-frame=grandmaster] + .duel-podium-name { padding-block-start: calc(.24 * var(--avatar-size)); }
 .duel-champion .duel-podium-identity { --avatar-size: clamp(78px, 7.8vw, 110px); padding-block: 24px 22px; }
-.duel-podium-name h2 { overflow-wrap: anywhere; }
+.duel-podium-name h2 { display: flex; align-items: center; overflow-wrap: anywhere; }
 .duel-champion .duel-heading { font-size: clamp(2.4rem, 4vw, 3.8rem); }
 .duel-contender .duel-heading { font-size: clamp(1.4rem, 2vw, 1.95rem); }
 .duel-champion .duel-tier { --crest-width: 38px; }
