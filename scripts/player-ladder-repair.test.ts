@@ -16,11 +16,11 @@ test('manual Elo edits preserve LP and sync initializes the ladder when a repair
   const lastRankedAt = Date.now() - 15 * 86400000;
   await setDoc(ref, { ...settings, ladderVersion: 1, lastRankedAt, mainDeck: 'Hero', totalMatches: 5, winRate: 80,
     rank: 1, recentMatches: [], streak: 0, tier: 'diamond', lp: 26 });
-  await setDoc(doc(db, 'playerRatings/a'), { elo: 1700, peakElo: 1900 });
+  await setDoc(doc(db, 'playerRatings/a'), { elo: 1850, peakElo: 1900, catchUpWinsLeft: 1 });
   const player = await getPlayer('a') as Player;
   assert.equal(player.tier, 'emerald');
-  assert.equal(await saveAdminPlayer(player, { ...settings, elo: 1718 }, 1700), false);
-  await assert.rejects(saveAdminPlayer(player, { ...settings, elo: 1732 }, 1700), PlayerEditConflict);
+  assert.equal(await saveAdminPlayer(player, { ...settings, elo: 1718 }, 1850), false);
+  await assert.rejects(saveAdminPlayer(player, { ...settings, elo: 1732 }, 1850), PlayerEditConflict);
   assert.deepEqual(await getPlayerRating('a'), { elo: 1718, peakElo: 1900 });
   const stored = (await getDoc(ref)).data()!;
   assert.deepEqual([stored.tier, stored.lp, stored.lastRankedAt], ['diamond', 26, lastRankedAt]);

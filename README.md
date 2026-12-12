@@ -122,6 +122,8 @@ Master, Grandmaster and Challenger share a cumulative LP pool with thresholds of
 
 Every 14 full days since the last ranked match costs one tier down to Wood. The player keeps progress within the tier up to the destination tier's maximum. Inactivity leaves private Elo intact. Archived standings preserve the positions at the time of the snapshot.
 
+After placements, players who start a ranked match below their private Elo tier can earn catch-up LP by winning. A one-tier gap takes up to two wins to close. A larger gap takes up to three. Each win awards normal LP first. The bonus equals the remaining LP needed to reach the updated Elo tier divided by the wins left, rounded up. It stops at that tier and never changes Elo. Losses still cost normal LP and do not use up a recovery win. A new inactivity demotion starts a fresh recovery.
+
 During conversion, 1,500 Elo in Gold becomes Gold 50 LP and 2,830 Elo in Challenger becomes Challenger 830 LP. The migration determines each player's last ranked match and previews the effective standings before an operator applies the changes. See the [Firebase setup and migration guide](FIREBASE_SETUP.md).
 
 ## 🎯 Future Enhancements

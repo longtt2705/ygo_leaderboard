@@ -77,6 +77,7 @@ test('repairs the active season, preserves archives, and calculates bounties usi
   assert.equal((await getDoc(a)).get('streak'), 1);
   assert.equal((await getDoc(a)).get('rank'), 0);
   assert.equal((await service.getCurrentSeasonDetails()).matchCount, 2);
+  await setDoc(ratingB, { catchUpWinsLeft: 1 }, { merge: true });
   const { snapshotId } = await service.startNewSeason({ seasonName: 'Season test', preservePeakElo: false }, true);
   const snapshot = await service.getSnapshot(snapshotId!);
   assert.equal(snapshot?.name, 'Season 1');
@@ -87,6 +88,7 @@ test('repairs the active season, preserves archives, and calculates bounties usi
   assert.equal(snapshot?.startDate.getTime(), cutoff.getTime());
   assert.equal((await getDoc(ratingB)).get('peakElo'), 1200);
   assert.equal((await getDoc(ratingB)).get('lastSeasonPeakElo'), 2100);
+  assert.equal((await getDoc(ratingB)).get('catchUpWinsLeft'), undefined);
   await service.syncPlayerStats();
   assert.equal((await getDoc(a)).get('totalMatches'), 0);
   assert.equal((await service.getCurrentSeasonDetails()).matchCount, 0);

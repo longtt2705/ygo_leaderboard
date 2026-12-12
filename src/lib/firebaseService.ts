@@ -44,6 +44,7 @@ export function ratingForPlayer(player: Pick<Player, 'totalMatches'>, data: Docu
   if (data && Number.isSafeInteger(data.elo) && Number.isSafeInteger(data.peakElo)) {
     return {
       elo: data.elo, peakElo: data.peakElo,
+      ...(data.catchUpWinsLeft === 1 || data.catchUpWinsLeft === 2 ? { catchUpWinsLeft: data.catchUpWinsLeft } : {}),
       ...(Number.isSafeInteger(data.lastSeasonElo) ? { lastSeasonElo: data.lastSeasonElo } : {}),
       ...(Number.isSafeInteger(data.lastSeasonPeakElo) ? { lastSeasonPeakElo: data.lastSeasonPeakElo } : {}),
     };
@@ -694,7 +695,7 @@ export async function startNewSeason(
       const { ref, rating } = ratings[index];
       const peak = Math.max(rating.peakElo, rating.elo);
       transaction.set(ref, { elo, peakElo: config.preservePeakElo === false ? elo : Math.max(peak, elo),
-        lastSeasonElo: rating.elo, lastSeasonPeakElo: peak }, { merge: true });
+        lastSeasonElo: rating.elo, lastSeasonPeakElo: peak, catchUpWinsLeft: deleteField() }, { merge: true });
       transaction.update(doc(db, PLAYERS_COLLECTION, player.id), {
         ...startingPosition, wins: 0, losses: 0, winRate: 0, totalMatches: 0,
         rank: 0, streak: 0, lastRankedAt: deleteField(), migrationRank: deleteField(),

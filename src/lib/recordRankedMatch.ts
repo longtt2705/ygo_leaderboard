@@ -1,4 +1,4 @@
-import { collection, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { collection, deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { MatchType, type Match, type MatchRating, type Player } from '@/types';
 import { getPlayerDecks } from './decks';
 import { db } from './firebase';
@@ -73,11 +73,12 @@ export async function recordRankedMatch(matchId: string, input: RankedMatchInput
       Math.max(0, winner.streak ?? 0), Math.max(0, loser.streak ?? 0), loserRank, winner.totalMatches, loser.totalMatches);
     const gain = points.newWinnerElo - winnerRating.elo;
     const loss = points.newLoserElo - loserRating.elo;
-    const winnerLadder = matchLadderChange(winner, points.newWinnerElo, gain, asOf);
-    const loserLadder = matchLadderChange(loser, points.newLoserElo, loss, asOf);
+    const winnerResult = matchLadderChange(winner, points.newWinnerElo, gain, asOf, winnerRating.catchUpWinsLeft);
+    const loserResult = matchLadderChange(loser, points.newLoserElo, loss, asOf, loserRating.catchUpWinsLeft);
     const match: Omit<Match, 'id' | 'date'> = {
       ...input, ladderVersion: 1, player1Name: player1.name, player2Name: player2.name,
-      player1Ladder: firstWon ? winnerLadder : loserLadder, player2Ladder: firstWon ? loserLadder : winnerLadder,
+      player1Ladder: firstWon ? winnerResult.ladder : loserResult.ladder,
+      player2Ladder: firstWon ? loserResult.ladder : winnerResult.ladder,
       duration: 30, matchType: MatchType.RANKED,
     };
     const matchRating: MatchRating = {
@@ -90,18 +91,20 @@ export async function recordRankedMatch(matchId: string, input: RankedMatchInput
     transaction.set(doc(db, 'matchRatings', matchId), matchRating);
     transaction.set(firstWon ? firstRatingRef : secondRatingRef, {
       elo: points.newWinnerElo, peakElo: Math.max(winnerRating.peakElo, points.newWinnerElo),
+      catchUpWinsLeft: winnerResult.catchUpWinsLeft || deleteField(),
     }, { merge: true });
     transaction.set(firstWon ? secondRatingRef : firstRatingRef, {
       elo: points.newLoserElo, peakElo: Math.max(loserRating.peakElo, loserRating.elo),
+      catchUpWinsLeft: loserResult.catchUpWinsLeft || deleteField(),
     }, { merge: true });
     transaction.update(firstWon ? firstRef : secondRef, {
-      ...winnerLadder.after, lastRankedAt: asOf,
+      ...winnerResult.ladder.after, lastRankedAt: asOf,
       wins: winner.wins + 1, totalMatches: winner.totalMatches + 1,
       winRate: Math.round(100 * (winner.wins + 1) / (winner.totalMatches + 1)),
       streak: Math.max(winner.streak ?? 0, 0) + 1, updatedAt: serverTimestamp(),
     });
     transaction.update(firstWon ? secondRef : firstRef, {
-      ...loserLadder.after, lastRankedAt: asOf,
+      ...loserResult.ladder.after, lastRankedAt: asOf,
       losses: loser.losses + 1, totalMatches: loser.totalMatches + 1,
       winRate: Math.round(100 * loser.wins / (loser.totalMatches + 1)),
       streak: Math.min(loser.streak ?? 0, 0) - 1, updatedAt: serverTimestamp(),

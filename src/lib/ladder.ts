@@ -88,12 +88,33 @@ export function applyMatchPoints(before: LadderPosition, delta: number): LadderP
   return fromScore(Math.max(0, ladderScore(before) + delta));
 }
 
-export function matchLadderChange(player: LadderRecord, postMatchElo: number, delta: number, asOf: number): LadderChange {
+export function matchLadderChange(
+  player: LadderRecord, postMatchElo: number, delta: number, asOf: number, catchUpWinsLeft = 0,
+): { ladder: LadderChange; catchUpWinsLeft: number } {
   if (player.totalMatches < PLACEMENT_MATCHES) {
-    return { before: null, after: player.totalMatches + 1 === PLACEMENT_MATCHES ? fromElo(postMatchElo) : null };
+    const after = player.totalMatches + 1 === PLACEMENT_MATCHES ? fromElo(postMatchElo) : null;
+    return { ladder: { before: null, after }, catchUpWinsLeft: 0 };
   }
   const before = effectiveLadder(player, asOf);
-  return { before, after: applyMatchPoints(before, delta) };
+  const after = applyMatchPoints(before, delta);
+  const tiersBehind = tiers.indexOf(getTierFromElo(postMatchElo - delta)) - tiers.indexOf(before.tier);
+  const target = getTierFromElo(postMatchElo);
+  const gap = ladderScore({ tier: target, lp: poolFloor(target) }) - ladderScore(after);
+  if (tiersBehind <= 0 || gap <= 0) {
+    return { ladder: { before, after }, catchUpWinsLeft: 0 };
+  }
+
+  // A new inactivity drop starts a fresh recovery. Losses never spend a recovery win.
+  const pending = before.tier === player.tier ? catchUpWinsLeft : 0;
+  if (delta <= 0) return { ladder: { before, after }, catchUpWinsLeft: pending };
+
+  // Split only the gap left after normal LP, up to the current Elo tier's entry point.
+  const winsLeft = pending || (tiersBehind === 1 ? 2 : 3);
+  const bonus = Math.ceil(gap / winsLeft);
+  return {
+    ladder: { before, after: applyMatchPoints(after, bonus) },
+    catchUpWinsLeft: bonus === gap ? 0 : winsLeft - 1,
+  };
 }
 
 export function rankPlayers(players: Player[], asOf = Date.now()): Player[] {

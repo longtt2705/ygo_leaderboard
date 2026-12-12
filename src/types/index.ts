@@ -17,6 +17,7 @@ export interface LadderChange {
 export interface PlayerRating {
   elo: number;
   peakElo: number;
+  catchUpWinsLeft?: number;
   lastSeasonElo?: number;
   lastSeasonPeakElo?: number;
 }

@@ -65,15 +65,52 @@ test('decay uses full 14-day intervals and carries the within-tier progress down
   assert.deepEqual(effectiveLadder(challenger, at(3)), pos(T.DIAMOND, 99));
 });
 
-test('placement and a return from inactivity resolve against the correct starting points', () => {
+test('placements ignore recovery and a returning player targets the updated Elo tier', () => {
   const returning = player('b', T.GOLD, 42);
   const placing = { ...returning, totalMatches: 3 };
   assert.equal(nextDecayAt(placing, at(10)), null);
-  assert.deepEqual(matchLadderChange(placing, 1600, 50, at(10)), { before: null, after: null });
-  assert.deepEqual(matchLadderChange({ ...placing, totalMatches: 4 }, 1610, 50, at(10)),
-    { before: null, after: pos(T.PLATINUM, 10) });
-  assert.deepEqual(matchLadderChange(returning, 1600, 21, at(1)),
-    { before: pos(T.SILVER, 42), after: pos(T.SILVER, 63) });
+  assert.deepEqual(matchLadderChange(placing, 1600, 50, at(10), 1),
+    { ladder: { before: null, after: null }, catchUpWinsLeft: 0 });
+  assert.deepEqual(matchLadderChange({ ...placing, totalMatches: 4 }, 1610, 50, at(10), 1),
+    { ladder: { before: null, after: pos(T.PLATINUM, 10) }, catchUpWinsLeft: 0 });
+  assert.deepEqual(matchLadderChange(returning, 1600, 21, at(1), 1),
+    { ladder: { before: pos(T.SILVER, 42), after: pos(T.GOLD, 32) }, catchUpWinsLeft: 1 });
+});
+
+test('one tier takes two wins even with minimum gains and an intervening loss', () => {
+  const returning = player('a', T.SILVER, 0);
+  const first = matchLadderChange(returning, 1303, 3, at(1));
+  assert.deepEqual(first, { ladder: { before: pos(T.BRONZE, 0), after: pos(T.BRONZE, 52) }, catchUpWinsLeft: 1 });
+  const active = { ...returning, ...first.ladder.after, lastRankedAt: at(1) };
+  const loss = matchLadderChange(active, 1283, -20, at(1), first.catchUpWinsLeft);
+  assert.deepEqual(loss.ladder.after, pos(T.BRONZE, 32));
+  assert.equal(loss.catchUpWinsLeft, 1);
+  const second = matchLadderChange({ ...active, ...loss.ladder.after }, 1286, 3, at(1), loss.catchUpWinsLeft);
+  assert.deepEqual(second.ladder.after, pos(T.SILVER, 0));
+  assert.equal(second.catchUpWinsLeft, 0);
+  assert.deepEqual(matchLadderChange({ ...active, ...second.ladder.after }, 1289, 3, at(1)).ladder.after, pos(T.SILVER, 3));
+});
+
+test('recovery preserves normal promotion overflow and stops when Elo falls into the current tier', () => {
+  const bronze = player('a', T.BRONZE, 95);
+  assert.deepEqual(matchLadderChange(bronze, 1320, 20, start, 1),
+    { ladder: { before: pos(T.BRONZE, 95), after: pos(T.SILVER, 15) }, catchUpWinsLeft: 0 });
+  assert.deepEqual(matchLadderChange(bronze, 1199, -10, start, 1),
+    { ladder: { before: pos(T.BRONZE, 95), after: pos(T.BRONZE, 85) }, catchUpWinsLeft: 0 });
+});
+
+test('even large drops recover the correct shared-pool title in three wins', () => {
+  for (const [elo, target] of [[2250, pos(T.GRANDMASTER, 200)], [2800, pos(T.CHALLENGER, 400)]] as const) {
+    let current = player('a', T.WOOD, 0);
+    let pending = 0;
+    for (let win = 1; win <= 3; win++) {
+      const result = matchLadderChange(current, elo + 3 * win, 3, start, pending);
+      pending = result.catchUpWinsLeft;
+      assert.equal(pending, 3 - win);
+      current = { ...current, ...result.ladder.after };
+    }
+    assert.deepEqual(pos(current.tier, current.lp), target);
+  }
 });
 
 test('standings sort effective positions, preserving migration tie order, without mutating players', () => {

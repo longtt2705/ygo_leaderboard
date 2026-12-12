@@ -1,4 +1,4 @@
-import { doc, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { deleteField, doc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import type { Player } from '@/types';
 import { getPlayerDecks } from './decks';
 import { db } from './firebase';
@@ -85,8 +85,10 @@ export async function saveAdminPlayer(original: Player | null, values: Settings,
         Object.assign(updates, fromElo(elo));
         updates.lastRankedAt = live.lastRankedAt ?? Date.now();
       }
-      if (editRating || initializeRating) {
-        transaction.set(ratingRef, { ...rating, elo, peakElo: Math.max(rating.peakElo, elo) }, { merge: true });
+      if (editRating || initializeRating || rating.catchUpWinsLeft) {
+        transaction.set(ratingRef, {
+          elo, peakElo: Math.max(rating.peakElo, elo), catchUpWinsLeft: deleteField(),
+        }, { merge: true });
       }
     }
     if (changed.length) transaction.update(ref, { ...updates, updatedAt: serverTimestamp() });
