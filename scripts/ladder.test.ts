@@ -83,7 +83,7 @@ test('one tier takes two wins even with minimum gains and an intervening loss', 
   assert.deepEqual(first, { ladder: { before: pos(T.BRONZE, 0), after: pos(T.BRONZE, 52) }, catchUpWinsLeft: 1 });
   const active = { ...returning, ...first.ladder.after, lastRankedAt: at(1) };
   const loss = matchLadderChange(active, 1283, -20, at(1), first.catchUpWinsLeft);
-  assert.deepEqual(loss.ladder.after, pos(T.BRONZE, 32));
+  assert.deepEqual(loss.ladder.after, pos(T.BRONZE, 47));
   assert.equal(loss.catchUpWinsLeft, 1);
   const second = matchLadderChange({ ...active, ...loss.ladder.after }, 1286, 3, at(1), loss.catchUpWinsLeft);
   assert.deepEqual(second.ladder.after, pos(T.SILVER, 0));
@@ -96,7 +96,30 @@ test('recovery preserves normal promotion overflow and stops when Elo falls into
   assert.deepEqual(matchLadderChange(bronze, 1320, 20, start, 1),
     { ladder: { before: pos(T.BRONZE, 95), after: pos(T.SILVER, 15) }, catchUpWinsLeft: 0 });
   assert.deepEqual(matchLadderChange(bronze, 1199, -10, start, 1),
-    { ladder: { before: pos(T.BRONZE, 95), after: pos(T.BRONZE, 85) }, catchUpWinsLeft: 0 });
+    { ladder: { before: pos(T.BRONZE, 95), after: pos(T.BRONZE, 90) }, catchUpWinsLeft: 0 });
+});
+
+test('loss caps use the pre-match gap after inactivity and never increase the normal deduction', () => {
+  const gold = player('a', T.GOLD, 50);
+  // A loss from 1,400 to 1,373 Elo crosses from Gold to Silver.
+  for (const [intervals, tier, lp] of [
+    [0, T.GOLD, 23], [1, T.SILVER, 45], [2, T.BRONZE, 49], [3, T.IRON, 50], [4, T.WOOD, 50],
+  ] as const) {
+    const { ladder } = matchLadderChange(gold, 1373, -27, at(intervals));
+    assert.deepEqual(ladder, { before: pos(tier, 50), after: pos(tier, lp) });
+  }
+  assert.deepEqual(matchLadderChange(gold, 1497, -3, at(1)).ladder.after, pos(T.SILVER, 47));
+  assert.deepEqual(matchLadderChange(gold, 1280, -20, start).ladder.after, pos(T.GOLD, 30));
+});
+
+test('loss protection respects zero LP, shared-pool boundaries and pending recovery wins', () => {
+  const bronze = player('a', T.BRONZE, 0);
+  assert.deepEqual(matchLadderChange(bronze, 1580, -20, start, 2),
+    { ladder: { before: pos(T.BRONZE, 0), after: pos(T.BRONZE, 0) }, catchUpWinsLeft: 2 });
+  assert.deepEqual(matchLadderChange(bronze, 1480, -20, start).ladder.after, pos(T.IRON, 99));
+  assert.deepEqual(matchLadderChange({ ...bronze, lp: 2 }, 1280, -20, start).ladder.after, pos(T.BRONZE, 0));
+  const grandmaster = player('b', T.GRANDMASTER, 200);
+  assert.deepEqual(matchLadderChange(grandmaster, 2480, -20, start).ladder.after, pos(T.MASTER, 195));
 });
 
 test('even large drops recover the correct shared-pool title in three wins', () => {

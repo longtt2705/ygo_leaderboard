@@ -116,13 +116,15 @@ yugioh-leaderboard/
 
 ## Ranked ladder
 
-The fifth ranked match places a duelist. Wood through Diamond promote at 100 LP and carry excess points into the next tier. A loss from positive LP stops at zero. Another loss at zero drops one tier with the deduction applied from 100 LP. Wood has a floor of zero.
+The fifth ranked match places a duelist. Wood through Diamond promote at 100 LP and carry excess points into the next tier. A loss from positive LP stops at zero. At zero, a further LP deduction drops the player one tier and applies the deduction from 100 LP. Wood has a floor of zero.
 
-Master, Grandmaster and Challenger share a cumulative LP pool with thresholds of 0, 200 and 400. Crossing either upper threshold changes the title immediately. A loss from Master 0 LP returns the duelist to Diamond. Ranked results use each player's signed Elo adjustment, including the winner's bonuses.
+Master, Grandmaster and Challenger share a cumulative LP pool with thresholds of 0, 200 and 400. Crossing either upper threshold changes the title immediately. Losing LP from Master 0 LP returns the duelist to Diamond. Ranked results start with each player's signed Elo adjustment, including the winner's bonuses.
 
 Every 14 full days since the last ranked match costs one tier down to Wood. The player keeps progress within the tier up to the destination tier's maximum. Inactivity leaves private Elo intact. Archived standings preserve the positions at the time of the snapshot.
 
-After placements, players who start a ranked match below their private Elo tier can earn catch-up LP by winning. A one-tier gap takes up to two wins to close. A larger gap takes up to three. Each win awards normal LP first. The bonus equals the remaining LP needed to reach the updated Elo tier divided by the wins left, rounded up. It stops at that tier and never changes Elo. Losses still cost normal LP and do not use up a recovery win. A new inactivity demotion starts a fresh recovery.
+After placements, players who start a ranked match below their private Elo tier can earn catch-up LP by winning. A one-tier gap takes up to two wins to close. A larger gap takes up to three. Each win awards normal LP first. The bonus equals the remaining LP needed to reach the updated Elo tier divided by the wins left, rounded up. It stops at that tier and never changes Elo. A new inactivity demotion starts a fresh recovery.
+
+Loss protection uses the gap at the start of each match, after any inactivity demotion. Players one tier below their Elo tier lose at most 5 LP. Two tiers below, they lose at most 1 LP. Three or more tiers below, they lose no LP, even at zero. Players at or above their Elo tier lose LP as usual. Losses always reduce private Elo normally and never use up a recovery win.
 
 During conversion, 1,500 Elo in Gold becomes Gold 50 LP and 2,830 Elo in Challenger becomes Challenger 830 LP. The migration determines each player's last ranked match and previews the effective standings before an operator applies the changes. See the [Firebase setup and migration guide](FIREBASE_SETUP.md).
 

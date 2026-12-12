@@ -88,6 +88,13 @@ export function applyMatchPoints(before: LadderPosition, delta: number): LadderP
   return fromScore(Math.max(0, ladderScore(before) + delta));
 }
 
+function applyLossProtection(delta: number, tiersBehind: number) {
+  if (delta >= 0 || tiersBehind <= 0) return delta;
+  if (tiersBehind === 1) return Math.max(delta, -5);
+  if (tiersBehind === 2) return Math.max(delta, -1);
+  return 0;
+}
+
 export function matchLadderChange(
   player: LadderRecord, postMatchElo: number, delta: number, asOf: number, catchUpWinsLeft = 0,
 ): { ladder: LadderChange; catchUpWinsLeft: number } {
@@ -96,8 +103,9 @@ export function matchLadderChange(
     return { ladder: { before: null, after }, catchUpWinsLeft: 0 };
   }
   const before = effectiveLadder(player, asOf);
-  const after = applyMatchPoints(before, delta);
+  // Use the pre-match gap even when the loss moves Elo into a lower tier.
   const tiersBehind = tiers.indexOf(getTierFromElo(postMatchElo - delta)) - tiers.indexOf(before.tier);
+  const after = applyMatchPoints(before, applyLossProtection(delta, tiersBehind));
   const target = getTierFromElo(postMatchElo);
   const gap = ladderScore({ tier: target, lp: poolFloor(target) }) - ladderScore(after);
   if (tiersBehind <= 0 || gap <= 0) {
