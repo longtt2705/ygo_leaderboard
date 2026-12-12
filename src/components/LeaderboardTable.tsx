@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { getPrimaryDeck } from '@/lib/decks';
-import { PLACEMENT_MATCHES } from '@/lib/utils';
 import type { DeckArchetype, Player } from '@/types';
 import { DogBadge, DuelistAvatar, MatchRecord, Streak, TierMark } from './DuelistIdentity';
 import { PlayerArtwork } from './PlayerArtwork';
@@ -21,7 +20,6 @@ export function LeaderboardTable({ players, archetypes, bottomTwoIds }: Leaderbo
             <th scope="col">Rank</th>
             <th scope="col">Duelist</th>
             <th scope="col" className="standings-tier">Tier</th>
-            <th scope="col" className="standings-points">League points</th>
             <th scope="col" className="standings-record">Record</th>
             <th scope="col" className="standings-streak">Streak</th>
           </tr>
@@ -51,10 +49,6 @@ export function LeaderboardTable({ players, archetypes, bottomTwoIds }: Leaderbo
                   </Link>
                 </td>
                 <td className="standings-tier">{tierMark}</td>
-                <td className="standings-points">
-                  {ranked ? <>{player.lp?.toLocaleString('en-US') ?? '—'} <small>LP</small></> : <><span>Placement</span><small>{player.totalMatches}/{PLACEMENT_MATCHES}</small></>}
-                  <span className="standings-mobile-record"><MatchRecord player={player} /></span>
-                </td>
                 <td className="standings-record"><MatchRecord player={player} /><small>{player.winRate}%</small></td>
                 <td className="standings-streak"><Streak player={player} compact /></td>
               </tr>

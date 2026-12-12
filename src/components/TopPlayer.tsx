@@ -4,9 +4,9 @@ import { Layers3 } from 'lucide-react';
 import { getPrimaryDeck } from '@/lib/decks';
 import { getRankedTier, getWinRateTier } from '@/lib/utils';
 import type { DeckArchetype, Player } from '@/types';
-import { DogBadge, DuelistAvatar, getStreakFire, MatchRecord, Streak, TierMark } from './DuelistIdentity';
+import { DogBadge, DuelistAvatar, getStreakEffect, MatchRecord, Streak, TierMark } from './DuelistIdentity';
 import { PlayerArtwork } from './PlayerArtwork';
-import fireStyles from './streak-fire.module.css';
+import streakStyles from './streak-effects.module.css';
 import winRateStyles from './win-rate.module.css';
 
 interface TopPlayerProps {
@@ -18,7 +18,7 @@ interface TopPlayerProps {
 export function TopPlayer({ player, archetypes, isBottomTwo }: TopPlayerProps) {
   const champion = player.rank === 1;
   const deck = getPrimaryDeck(player);
-  const fire = getStreakFire(player.streak);
+  const effect = getStreakEffect(player.streak);
   const winRateTier = getWinRateTier(player);
   return (
     <Link
@@ -26,15 +26,17 @@ export function TopPlayer({ player, archetypes, isBottomTwo }: TopPlayerProps) {
       className={`duel-podium-card ${winRateStyles.card} ${champion ? 'duel-champion' : 'duel-contender'}`}
       data-place={player.rank}
       data-frame-tier={getRankedTier(player)}
-      data-streak-fire={fire}
+      data-streak-effect={effect}
       data-win-rate-tier={winRateTier}
     >
-      {fire && (
-        <span className={fireStyles.aura} aria-hidden="true">
-          <span className={fireStyles.top} />
-          <span className={fireStyles.right} />
-          <span className={fireStyles.bottom} />
-          <span className={fireStyles.left} />
+      {effect === 'frost' ? (
+        <span className={streakStyles.frost} aria-hidden />
+      ) : effect && (
+        <span className={streakStyles.fire} aria-hidden>
+          <span className={streakStyles.top} />
+          <span className={streakStyles.right} />
+          <span className={streakStyles.bottom} />
+          <span className={streakStyles.left} />
         </span>
       )}
       <div className="duel-podium-face ranked-frame-face">
@@ -44,7 +46,12 @@ export function TopPlayer({ player, archetypes, isBottomTwo }: TopPlayerProps) {
         </div>
         <div className="duel-podium-topline">
           <span className="duel-place-ribbon">
-            {champion && <Image className="duel-champion-crown" src="/season-champion-crown.webp" alt="Season champion" width={234} height={158} unoptimized />}
+            {champion && (
+              <span className="duel-champion-crown">
+                <Image src="/season-champion-crown.webp" alt="Season champion" width={234} height={158} unoptimized />
+                <span className="duel-crown-spark" aria-hidden />
+              </span>
+            )}
             <span className="sr-only">Rank </span>
             <span className="duel-place-number"><small aria-hidden>#</small>{player.rank}</span>
           </span>
@@ -59,7 +66,6 @@ export function TopPlayer({ player, archetypes, isBottomTwo }: TopPlayerProps) {
           </div>
           <div className="duel-podium-footer">
             <dl className="duel-podium-stats">
-              <div><dt>League points</dt><dd className="duel-podium-points">{player.lp?.toLocaleString('en-US') ?? '—'} <small>LP</small></dd></div>
               <div><dt>Record</dt><dd><MatchRecord player={player} /></dd></div>
               <div><dt>Streak</dt><dd><Streak player={player} /></dd></div>
               <div><dt>Win rate</dt><dd><span className={winRateStyles.value}>{player.winRate}%</span></dd></div>

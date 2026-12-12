@@ -5,10 +5,10 @@ import { StandingsNotice } from '@/components/StandingsNotice';
 import { getStandingsPreview } from '@/lib/standingsPreview';
 import { PlayerProfileControls } from './PlayerProfileControls';
 import { PlayerArtwork } from '@/components/PlayerArtwork';
-import { DuelistAvatar, MatchRecord, PlayerLocals, TierMark } from '@/components/DuelistIdentity';
+import { DuelistAvatar, MatchRecord, PlayerLocals, Streak, TierMark } from '@/components/DuelistIdentity';
 import { getPlayerDecks } from '@/lib/decks';
 import { getAllPlayers, getPlayerMatches, getAllLocals, getAllDeckArchetypes } from '@/lib/firebaseService';
-import { getRankedTier, PLACEMENT_MATCHES } from '@/lib/utils';
+import { getRankedTier } from '@/lib/utils';
 import { matchHistoryPoints } from '@/lib/matchHistoryPoints';
 import type { Match } from '@/types';
 import styles from './profile.module.css';
@@ -66,7 +66,7 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
   const decks = getPlayerDecks(player).sort((a, b) => Number(b.isMain) - Number(a.isMain));
   const localMap = Object.fromEntries(locals.map(local => [local.id, local.name]));
   const stats = [
-    player.rank > 0 ? ['League points', `${player.lp} LP`] : ['Placements', `${player.totalMatches}/${PLACEMENT_MATCHES}`],
+    ['Streak', <Streak key="streak" player={player} />],
     ['Win rate', `${player.winRate}%`],
     ['Match record', <MatchRecord key="record" player={player} />], ['Matches played', player.totalMatches],
   ] as const;

@@ -56,3 +56,7 @@
   .when { grid-column: 2; display: flex; gap: 10px; align-items: baseline; text-align: left; } .when strong { font-size: .85rem; }
   .historyHead { align-items: flex-start; flex-direction: column; }
 }
+@media (max-width: 370px) {
+  .identityBody .avatar { --avatar-size: 54px; }
+  .tier :global(.duel-tier) { --crest-width: 26px; font-size: .72rem; padding-right: 7px; }
+}

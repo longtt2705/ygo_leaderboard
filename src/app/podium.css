@@ -54,10 +54,13 @@
 .duel-contender[data-place="2"] img[data-field-art] { transform-origin: 10% 10%; }
 .duel-contender[data-place="3"] img[data-field-art] { transform-origin: 55% 95%; }
 
-.duel-podium-card[data-streak-fire] {
+.duel-podium-card[data-streak-effect] {
   overflow: visible;
-  --rim-glow: drop-shadow(0 0 1px var(--streak-ink)) drop-shadow(0 0 4px var(--streak-fire))
-    drop-shadow(0 0 8px color-mix(in srgb, var(--streak-fire) 55%, transparent));
+  --rim-glow: drop-shadow(0 0 1px var(--streak-ink)) drop-shadow(0 0 4px var(--streak-color))
+    drop-shadow(0 0 8px color-mix(in srgb, var(--streak-color) 55%, transparent));
+}
+.duel-podium-card[data-streak-effect=frost] {
+  --rim-glow: drop-shadow(0 0 1px #d4f6ff) drop-shadow(0 0 5px #6298ffb3);
 }
 .duel-podium-card::before { filter: var(--rim-glow, none); }
 .duel-podium-card:hover::before { filter: brightness(1.12) var(--rim-glow,); }
@@ -105,10 +108,59 @@
   border: 1px solid #836331;
   background: linear-gradient(110deg, #15212b, #303847 52%, #111b29);
 }
-.duel-champion-crown { position: relative; width: 50px; height: auto; filter: drop-shadow(0 2px 2px #070a10); }
+.duel-champion-crown { position: relative; width: 50px; }
+.duel-champion-crown img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: brightness(1.08) drop-shadow(0 1px 1px #401800) drop-shadow(0 0 2px #ffdf70bb)
+    drop-shadow(0 0 6px #ff9d00cc);
+}
+.duel-champion-crown::before {
+  content: '';
+  position: absolute;
+  inset: -48% -32% -28%;
+  background:
+    repeating-conic-gradient(from -5deg, #ffdf7959, transparent 10deg 20deg),
+    radial-gradient(#ffb72c99, #ff840044 48%, transparent 70%);
+  mask-image: radial-gradient(ellipse closest-side, black 35%, transparent);
+}
+.duel-crown-spark {
+  position: absolute;
+  left: 76%;
+  top: 35%;
+  translate: -50% -50%;
+  width: 30%;
+  aspect-ratio: 1;
+  background: radial-gradient(white 15%, #fff7b7 45%, #ffbf42);
+  clip-path: polygon(50% 0, 59% 40%, 100% 50%, 59% 60%, 50% 100%, 41% 60%, 0 50%, 41% 40%);
+}
 .duel-champion .duel-place-number { position: relative; color: #ffe3a0; font-size: 1.75rem; text-shadow: 0 1px #0c111b; }
 
 @media (prefers-reduced-motion: no-preference) {
+  .duel-champion-crown::before { animation: crown-radiance 2s ease-in-out infinite alternate; }
+  .duel-champion-crown::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    mask: url('/season-champion-crown.webp') center / contain no-repeat;
+    background: linear-gradient(115deg, transparent 40%, #fff5b988 46%, white 49%,
+      transparent 53% 55%, #fff9 56%, transparent 59%) 100% 0 / 300% 100%;
+    animation: crown-sheen 4s ease-in-out infinite;
+  }
+  .duel-crown-spark { animation: crown-spark 4s ease-in-out infinite; }
+  @keyframes crown-radiance {
+    from { opacity: .52; transform: scale(.9); }
+    to { opacity: 1; transform: scale(1.1); }
+  }
+  @keyframes crown-sheen {
+    38%, 100% { background-position: 0 0; }
+  }
+  @keyframes crown-spark {
+    0%, 14%, 40%, 100% { opacity: 0; transform: scale(.25) rotate(-25deg); }
+    23% { opacity: 1; transform: scale(1.15) rotate(0); }
+  }
+
   .duel-contender .duel-place-ribbon::after {
     content: '';
     position: absolute;
@@ -157,6 +209,7 @@
 .duel-podium-identity .duel-avatar:not([data-frame]) { width: var(--avatar-size); }
 .duel-podium-name {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   gap: 4px;
   min-width: 0;
@@ -168,7 +221,7 @@
 .duel-podium-name h2 { display: flex; align-items: center; overflow-wrap: anywhere; }
 .duel-champion .duel-heading { font-size: clamp(2.4rem, 4vw, 3.8rem); }
 .duel-contender .duel-heading { font-size: clamp(1.4rem, 2vw, 1.95rem); }
-.duel-champion .duel-tier { --crest-width: 38px; }
+.duel-champion .duel-tier { --crest-width: 38px; font-size: .92rem; }
 .duel-contender .duel-tier { --crest-width: 29px; }
 .duel-podium-footer {
   /* Keep the footer text above the ranked frame's bottom corners. */
@@ -185,14 +238,7 @@
 .duel-podium-stats > div { flex: 1 1 0; white-space: nowrap; }
 .duel-podium-stats dt { margin-bottom: 3px; color: #c8d2dc; font-size: .75rem; line-height: 1.2; }
 .duel-podium-stats dd { color: #f7f3e8; font-size: 1rem; font-variant-numeric: tabular-nums; font-weight: 670; letter-spacing: -.035em; line-height: 1.2; }
-.duel-podium-stats .duel-podium-points { color: var(--duel-gold); }
-.duel-podium-stats dd small { font-size: .64rem; }
 .duel-champion .duel-podium-stats dd { font-size: clamp(1.25rem, 2vw, 1.65rem); }
-.duel-champion .duel-podium-stats dd small { font-size: .72rem; }
-.duel-podium-stats .duel-streak { gap: .16em; font: inherit; vertical-align: top; }
-.duel-podium-stats .duel-streak.duel-loss { color: #e3b8b7; }
-.duel-podium-stats .duel-streak-flame { width: .85em; height: 1em; }
-.duel-streak-unit { font-size: .78em; font-weight: 550; letter-spacing: normal; }
 .duel-podium-deck {
   display: flex;
   align-items: center;
@@ -214,6 +260,7 @@
 }
 @container (max-width: 21rem) {
   .duel-champion .duel-podium-stats dd { font-size: 1rem; }
+  .duel-podium-name .duel-tier { --crest-width: 26px; font-size: .72rem; padding-right: 7px; }
 }
 
 @media (min-width: 900px) {
