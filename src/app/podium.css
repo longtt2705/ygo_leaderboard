@@ -12,8 +12,8 @@
   position: relative;
   isolation: isolate;
   container-type: inline-size;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-rows: 1fr auto;
   min-width: 0;
   overflow: hidden;
 }
@@ -21,9 +21,10 @@
 .duel-podium-face {
   position: relative;
   isolation: isolate;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
+  /* The clipped face spans both rows while the ribbon reserves the first. */
+  display: grid;
+  grid-area: 1 / 1 / -1 / 2;
+  grid-template-rows: subgrid;
   background: #17212d;
 }
 
@@ -66,21 +67,20 @@
 .duel-podium-card:hover::before { filter: brightness(1.12) var(--rim-glow,); }
 .duel-podium-card:hover::after { filter: brightness(1.12); }
 
-.duel-podium-topline {
-  flex: 1;
-  padding-inline: var(--podium-inset);
-}
 .duel-place-ribbon {
   position: relative;
-  z-index: 2;
+  z-index: 5;
+  grid-area: 1 / 1;
+  place-self: start;
+  margin-top: max(0px, calc(var(--frame-rail-top) - 6px));
+  margin-inline-start: var(--podium-inset);
   display: grid;
   place-items: center;
-  align-self: flex-start;
-  flex: none;
   width: 46px;
   min-width: max-content;
-  padding: 12px 5px 14px;
-  clip-path: polygon(0 0, 100% 0, 100% 84%, 50% 100%, 0 84%);
+  padding: 9px 5px 13px;
+  clip-path: polygon(0 3px, 3px 0, calc(100% - 3px) 0, 100% 3px, 100% 84%, 50% 100%, 0 84%);
+  box-shadow: inset 0 1px var(--medal-light), inset 0 3px var(--medal-dark), inset 0 4px #25190455;
   background: linear-gradient(115deg, var(--medal-dark), var(--medal-light) 39%, var(--medal-mid) 62%, var(--medal-dark));
   color: #202229;
   line-height: 1;
@@ -101,9 +101,9 @@
   text-shadow: 0 1px #ffffff80;
 }
 .duel-place-number small { font-size: .72rem; }
-.duel-champion .duel-place-ribbon { width: 66px; padding-block: 20px 17px; gap: 3px; }
+.duel-champion .duel-place-ribbon { width: 66px; padding-block: 14px 17px; gap: 3px; }
 .duel-champion .duel-place-ribbon::before {
-  inset: 0 3px 3px;
+  inset: 3px;
   clip-path: inherit;
   border: 1px solid #836331;
   background: linear-gradient(110deg, #15212b, #303847 52%, #111b29);
@@ -181,6 +181,7 @@
 }
 .duel-podium-details {
   position: relative;
+  grid-row: 2;
   display: flex;
   flex-direction: column;
 }
@@ -273,7 +274,7 @@
   .duel-champion { min-height: 316px; }
   .duel-contender { --podium-inset: 16px; min-height: 195px; }
   .duel-place-ribbon { width: 40px; }
-  .duel-champion .duel-place-ribbon { width: 54px; padding-block: 13px 14px; }
+  .duel-champion .duel-place-ribbon { width: 54px; padding-block: 11px 14px; }
   .duel-champion-crown { width: 41px; }
   .duel-champion .duel-place-number { font-size: 1.45rem; }
   .duel-champion .duel-podium-identity { --avatar-size: clamp(60px, 16vw, 83px); padding-block: 12px 15px; }

@@ -39,22 +39,20 @@ export function TopPlayer({ player, archetypes, isBottomTwo }: TopPlayerProps) {
           <span className={streakStyles.left} />
         </span>
       )}
+      <span className="duel-place-ribbon">
+        {champion && (
+          <span className="duel-champion-crown">
+            <Image src="/season-champion-crown.webp" alt="Season champion" width={234} height={158} unoptimized />
+            <span className="duel-crown-spark" aria-hidden />
+          </span>
+        )}
+        <span className="sr-only">Rank </span>
+        <span className="duel-place-number"><small aria-hidden>#</small>{player.rank}</span>
+      </span>
       <div className="duel-podium-face ranked-frame-face">
         <div className="duel-podium-art">
           <PlayerArtwork player={player} archetypes={archetypes} priority={champion} />
           {winRateTier && <span className={winRateStyles.foil} aria-hidden />}
-        </div>
-        <div className="duel-podium-topline">
-          <span className="duel-place-ribbon">
-            {champion && (
-              <span className="duel-champion-crown">
-                <Image src="/season-champion-crown.webp" alt="Season champion" width={234} height={158} unoptimized />
-                <span className="duel-crown-spark" aria-hidden />
-              </span>
-            )}
-            <span className="sr-only">Rank </span>
-            <span className="duel-place-number"><small aria-hidden>#</small>{player.rank}</span>
-          </span>
         </div>
         <div className="duel-podium-details">
           <div className="duel-podium-identity">
