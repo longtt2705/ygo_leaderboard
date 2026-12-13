@@ -2,7 +2,7 @@ import { deleteField, doc, runTransaction, serverTimestamp } from 'firebase/fire
 import type { Player } from '@/types';
 import { getPlayerDecks } from './decks';
 import { db } from './firebase';
-import { createPlayer, ratingForPlayer } from './firebaseService';
+import { createPlayer, PlayerEditConflict, ratingForPlayer, savePlayerBackground } from './firebaseService';
 import { fromElo } from './ladder';
 import { PLACEMENT_MATCHES } from './utils';
 
@@ -27,7 +27,7 @@ function matchRecord(wins: number, losses: number) {
   return { totalMatches, winRate: totalMatches ? Math.round(100 * wins / totalMatches) : 0 };
 }
 
-export class PlayerEditConflict extends Error {}
+export { PlayerEditConflict };
 
 export async function saveAdminPlayer(original: Player | null, values: Settings, originalRating?: number): Promise<boolean> {
   const settings = playerSettings(values);
@@ -53,6 +53,10 @@ export async function saveAdminPlayer(original: Player | null, values: Settings,
   const changed = keys.filter(key => JSON.stringify(settings[key]) !== JSON.stringify(previous[key]));
   const editRating = values.elo !== undefined && values.elo !== originalRating;
   if (!changed.length && !editRating) return false;
+  if (!editRating && changed.length === 1 && changed[0] === 'backgroundImageUrl') {
+    await savePlayerBackground(original, settings.backgroundImageUrl);
+    return false;
+  }
   const ref = doc(db, 'players', original.id);
   const ratingRef = doc(db, 'playerRatings', original.id);
   return runTransaction(db, async transaction => {

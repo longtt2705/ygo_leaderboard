@@ -3,7 +3,7 @@
 import { useRef, useState, useEffect } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
-import { subscribeToPlayers, getPlayer, getPlayerRating, recalculateRankings, deletePlayer, getAllLocals } from '@/lib/firebaseService';
+import { subscribeToPlayers, getPlayer, getPlayerRating, recalculateRankings, deletePlayer, getAllLocals, playerSaveError } from '@/lib/firebaseService';
 import { Player, PlayerDeck, Local } from '@/types';
 import { PLACEMENT_MATCHES } from '@/lib/utils';
 import { PlayerEditConflict, saveAdminPlayer } from '@/lib/saveAdminPlayer';
@@ -178,7 +178,7 @@ function PlayersManagement() {
             if (ranksChanged) await refreshRanks();
         } catch (error) {
             setConflict(error instanceof PlayerEditConflict);
-            setError(error instanceof Error ? error.message : 'Failed to save player');
+            setError(playerSaveError(error));
         } finally {
             setFormLoading(false);
         }

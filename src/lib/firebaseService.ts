@@ -12,6 +12,7 @@ import {
   getDocFromServer,
   writeBatch,
   type DocumentData,
+  type DocumentSnapshot,
   query, 
   orderBy, 
   limit, 
@@ -42,6 +43,10 @@ const versionFilter = where('ladderVersion', '==', 1);
 const publicPlayers = query(collection(db, PLAYERS_COLLECTION), versionFilter);
 const publicMatches = query(collection(db, MATCHES_COLLECTION), versionFilter);
 const publicSnapshots = query(collection(db, SNAPSHOTS_COLLECTION), versionFilter);
+
+function isFirestoreQuotaError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'resource-exhausted';
+}
 
 export function ratingForPlayer(player: Pick<Player, 'totalMatches'>, data: DocumentData | undefined): PlayerRating {
   if (data && Number.isSafeInteger(data.elo) && Number.isSafeInteger(data.peakElo)) {
@@ -177,17 +182,27 @@ export async function getPlayerMatches(playerId: string, limitCount: number = 10
       where('player1Id', '==', playerId), where('player2Id', '==', playerId),
     ));
     const dated = query(history, where('date', '>=', firstTimestamp), orderBy('date', 'desc'));
-    const [total, timestamps] = await Promise.all([getCountFromServer(history), getCountFromServer(dated)]);
-    const legacyCount = total.data().count - timestamps.data().count;
-    const legacy = legacyCount > 0 ? (await getDocs(legacyDates(history))).docs : [];
+    // Aggregations can be unavailable while limited document queries still work.
+    // Never fall back to downloading the whole history on a quota error.
+    const counts = await Promise.all([getCountFromServer(history), getCountFromServer(dated)]).catch(error => {
+      if (isFirestoreQuotaError(error)) return null;
+      throw error;
+    });
+    const legacyCount = counts ? counts[0].data().count - counts[1].data().count : null;
+    const recent = query(dated, limit(limitCount));
     let rows: QueryDocumentSnapshot[];
-    if (legacy.length < legacyCount) {
+    if (legacyCount === null) {
+      const [latest, imported] = await Promise.all([
+        getDocsFromServer(recent), getDocsFromServer(query(legacyDates(history), limit(limitCount))),
+      ]);
+      rows = [...latest.docs, ...imported.docs];
+    } else {
+      const legacy = legacyCount > 0 ? (await getDocs(legacyDates(history))).docs : [];
       // Firestore cannot filter for absent fields. Only histories with missing
       // dates need a full read to recover matches ordered by createdAt.
-      rows = (await getDocs(history)).docs;
-    } else {
-      const recent = await getDocs(query(dated, limit(limitCount)));
-      rows = [...recent.docs, ...legacy];
+      rows = legacy.length < legacyCount
+        ? (await getDocs(history)).docs
+        : [...(await getDocs(recent)).docs, ...legacy];
     }
     return rows.map(readMatch)
       .sort((a, b) => (b.date.getTime() || 0) - (a.date.getTime() || 0))
@@ -272,6 +287,50 @@ function ownsProfile(uid: string, playerId: string, owner: string | undefined) {
   return owner ? owner === uid : playerId === uid;
 }
 
+export class PlayerEditConflict extends Error {}
+
+export function playerSaveError(error: unknown): string {
+  if (isFirestoreQuotaError(error)) {
+    return 'Firestore reached its quota. Keep this form open or copy the Image URL before closing it, then retry the save later.';
+  }
+  return error instanceof Error ? error.message : 'Could not save the player profile.';
+}
+
+// Keep the usual atomic check unless Firestore rejects the transaction read.
+// A background is independent of the match record and private rating.
+export async function savePlayerBackground(original: Player, backgroundImageUrl: string, ownerUid?: string) {
+  const ref = doc(db, PLAYERS_COLLECTION, original.id);
+  function needsUpdate(snapshot: DocumentSnapshot) {
+    if (!snapshot.exists()) throw new Error('This player has been deleted.');
+    if (ownerUid && !ownsProfile(ownerUid, snapshot.id, snapshot.data().userId)) {
+      throw new Error('This player is no longer linked to your account. Reload your profile.');
+    }
+    const current = snapshot.data().backgroundImageUrl?.trim() || '';
+    if (current === backgroundImageUrl) return false;
+    if (current !== (original.backgroundImageUrl?.trim() || '')) {
+      throw new PlayerEditConflict('This player’s background changed while the form was open. Reload the player to review it.');
+    }
+    return true;
+  }
+
+  // Stop the SDK from retrying a quota failure. Never retry a failed write.
+  const readQuota = new Error('Background transaction read quota exceeded');
+  try {
+    await runTransaction(db, async transaction => {
+      const current = await transaction.get(ref).catch(error => {
+        if (isFirestoreQuotaError(error)) throw readQuota;
+        throw error;
+      });
+      if (needsUpdate(current)) transaction.update(ref, { backgroundImageUrl, updatedAt: serverTimestamp() });
+    });
+  } catch (error) {
+    if (error !== readQuota) throw error;
+    if (needsUpdate(await getDocFromServer(ref))) {
+      await updatePlayer(original.id, { backgroundImageUrl });
+    }
+  }
+}
+
 export async function getPlayerByUserId(userId: string): Promise<Player | null> {
   if (!userId) return null;
   const linked = await getDocs(query(publicPlayers, where('userId', '==', userId), limit(2)));
@@ -323,11 +382,17 @@ export async function createPlayerProfile(userId: string, fields: ProfileFields)
   return ref.id;
 }
 
-export async function updateMyPlayerProfile(playerId: string, fields: ProfileFields): Promise<void> {
+export async function updateMyPlayerProfile(player: Player, fields: ProfileFields): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Sign in to edit your profile.');
-  const ref = doc(db, PLAYERS_COLLECTION, playerId);
   const updates = editableProfileFields(fields);
+  if (updates.backgroundImageUrl !== (player.backgroundImageUrl?.trim() || '') &&
+      updates.name === player.name.trim() && updates.avatar === (player.avatar || '') &&
+      JSON.stringify(updates.decks) === JSON.stringify(getPlayerDecks(player)) &&
+      JSON.stringify(updates.locals) === JSON.stringify(player.locals ?? [])) {
+    return savePlayerBackground(player, updates.backgroundImageUrl, uid);
+  }
+  const ref = doc(db, PLAYERS_COLLECTION, player.id);
   await runTransaction(db, async transaction => {
     const current = await transaction.get(ref);
     if (!current.exists() || !ownsProfile(uid, current.id, current.data().userId)) {

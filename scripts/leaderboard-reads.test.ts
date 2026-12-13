@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import test from 'node:test';
+import { FirebaseError } from 'firebase/app';
 import { doc, QuerySnapshot, setDoc, terminate, Timestamp, writeBatch } from 'firebase/firestore';
 import { connectLadderEmulator } from './ladderEmulator';
 
@@ -41,4 +43,25 @@ test('leaderboard counts and limited profiles handle both seats and legacy dates
   assert.deepEqual((await getPlayerMatches('a', 3)).map(m => m.id), ['new', 'undated', '29']);
   await setDoc(doc(db, 'settings/currentSeason'), { startedAt: Timestamp.fromMillis(base + 20000), name: 'Winter' });
   assert.deepEqual(await getLeaderboardSummary([]), { matchCount: 12, allTime: false, seasonName: 'Winter' });
+
+  await t.test('a quota error on counts keeps both history queries bounded', async t => {
+    // firebase/firestore re-exports read-only getters. Mock only the underlying
+    // aggregate call so both document queries still run against the emulator.
+    const firestore: typeof import('firebase/firestore') = createRequire(import.meta.url)('@firebase/firestore');
+    const count = t.mock.method(firestore, 'getCountFromServer', async () => {
+      throw new FirebaseError('resource-exhausted', 'Aggregate quota exhausted');
+    });
+    docs.mock.resetCalls();
+    assert.deepEqual((await getPlayerMatches('c', 3)).map(m => m.id), ['29', '27', '25']);
+    assert.ok(count.mock.callCount() > 0);
+    assert.equal(returned(), 3);
+
+    // More than four rows in each date format. The two newest timestamp
+    // matches involve opposite seats, and the ISO offset changes the ordering.
+    await setDoc(doc(db, 'matches', 'early1'), { ...match, date: '2025-01-01T00:00:00Z' });
+    await setDoc(doc(db, 'matches', 'early2'), { ...match, date: '2025-01-02T00:00:00Z' });
+    docs.mock.resetCalls();
+    assert.deepEqual((await getPlayerMatches('a', 4)).map(m => m.id), ['new', '29', '28', '27']);
+    assert.deepEqual(docs.mock.calls.map(call => call.result?.length), [4, 4]);
+  });
 });

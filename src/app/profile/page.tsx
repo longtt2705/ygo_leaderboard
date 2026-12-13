@@ -10,7 +10,7 @@ import { PlayerBackgroundEditor } from '@/components/PlayerBackgroundEditor';
 import { PublicHeader } from '@/components/PublicHeader';
 import { useAuth } from '@/contexts/AuthContext';
 import { getPlayerDecks } from '@/lib/decks';
-import { createPlayerProfile, getAllLocals, getPlayerByUserId, updateMyPlayerProfile } from '@/lib/firebaseService';
+import { createPlayerProfile, getAllLocals, getPlayerByUserId, playerSaveError, updateMyPlayerProfile } from '@/lib/firebaseService';
 import type { Local, Player } from '@/types';
 
 function profileFields(player: Player | null, displayName: string) {
@@ -69,7 +69,7 @@ function AccountProfile({ uid, displayName }: { uid: string; displayName: string
         setSuccess('');
         try {
             if (player) {
-                await updateMyPlayerProfile(player.id, form);
+                await updateMyPlayerProfile(player, form);
             } else {
                 await createPlayerProfile(uid, form);
             }
@@ -81,7 +81,7 @@ function AccountProfile({ uid, displayName }: { uid: string; displayName: string
             setCreating(false);
             setSuccess(player ? 'Profile updated.' : 'Your player profile is ready.');
         } catch (reason) {
-            setError(reason instanceof Error ? reason.message : 'Could not save your profile.');
+            setError(playerSaveError(reason));
         } finally {
             setSaving(false);
         }
