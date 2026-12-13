@@ -12,7 +12,7 @@ export function DuelistAvatar({ player, className = '' }: { player: Player; clas
       title={seasonTier ? `Last season · ${seasonTier}` : undefined}>
       <span className="duel-avatar-canvas">
         <Avatar className="duel-avatar-face">
-          <AvatarImage src={player.avatar || undefined} alt="" className="object-cover" />
+          <AvatarImage src={player.avatar || undefined} alt="" className="absolute inset-0 object-cover" />
           <AvatarFallback>{player.name.trim().charAt(0).toUpperCase()}</AvatarFallback>
         </Avatar>
         {seasonTier && <Image src={`/${seasonTier}.webp`} alt={`Last season ${seasonTier} frame`} width={200} height={259} className="duel-avatar-frame" />}
