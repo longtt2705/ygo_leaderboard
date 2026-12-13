@@ -8,7 +8,7 @@ import type { StandingsPreview } from '@/lib/standingsPreview';
 import { PublicHeader } from '@/components/PublicHeader';
 import { FeaturedPlayers } from '@/components/FeaturedPlayers';
 import { LeaderboardTable } from '@/components/LeaderboardTable';
-import { getAllDeckArchetypes, getCurrentSeasonDetails, getAllSnapshots, subscribeToPlayers } from '@/lib/firebaseService';
+import { getAllDeckArchetypes, getLeaderboardSummary, getAllSnapshots, subscribeToPlayers } from '@/lib/firebaseService';
 import { PODIUM_SIZE } from '@/lib/utils';
 import type { DeckArchetype, Player, Snapshot } from '@/types';
 
@@ -64,7 +64,7 @@ export default function Home() {
       if (record !== lastRecord) {
         lastRecord = record;
         const request = ++countRequest;
-        getCurrentSeasonDetails(true, players)
+        getLeaderboardSummary(players)
           .then(details => { if (active && request === countRequest) setLiveMatches(details); })
           .catch(() => { if (active && request === countRequest) setLiveMatches(null); });
       }

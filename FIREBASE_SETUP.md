@@ -112,6 +112,20 @@ Private Elo is stored in `playerRatings`, `matchRatings` and `snapshotRatings`. 
 
 ## Step 8. Run the application
 
+`npm run dev` connects to the Firebase project configured in `.env.local`. For local UI testing without using that project's quota, start the Firebase emulators in one terminal and the app in another.
+
+```bash
+firebase emulators:start --only auth,firestore --project demo-ladder
+```
+
+```bash
+NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true npm run dev
+```
+
+This development-only mode uses a separate `demo-ladder` project for both the browser and server. It starts with an empty database unless you import emulator data. Stopping the emulators leaves the app disconnected until they restart. Restart the app without the flag to use your configured Firebase project again.
+
+To use your configured project directly, run
+
 ```bash
 npm run dev
 ```

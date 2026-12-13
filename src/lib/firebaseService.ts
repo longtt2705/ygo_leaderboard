@@ -2,6 +2,7 @@ import {
   collection, 
   doc, 
   getDocs,
+  getCountFromServer,
   getDocsFromServer,
   getDoc, 
   addDoc, 
@@ -16,6 +17,8 @@ import {
   limit, 
   where,
   onSnapshot,
+  or,
+  type Query,
   type QueryDocumentSnapshot,
   type Transaction,
   runTransaction,
@@ -155,23 +158,38 @@ function readMatch(snapshot: QueryDocumentSnapshot): Match {
   return { ...data, id: snapshot.id, date } as Match;
 }
 
+// A Timestamp inequality excludes other Firestore types. Split out the old
+// representations so a single ISO import cannot displace the latest games.
+const firstTimestamp = new Date('0001-01-01T00:00:00Z');
+
+function legacyDates(source: Query) {
+  return query(source, or(
+    where('date', '>=', ''),
+    where('date', '>=', Number.MIN_SAFE_INTEGER),
+    where('date', '==', null),
+  ), orderBy('date', 'desc'));
+}
+
 export async function getPlayerMatches(playerId: string, limitCount: number = 10): Promise<Match[]> {
   try {
-    // Query for matches where player is player1
-    const q1 = query(
-      publicMatches,
-      where('player1Id', '==', playerId)
-    );
-    
-    // Query for matches where player is player2
-    const q2 = query(
-      publicMatches,
-      where('player2Id', '==', playerId)
-    );
-
-    const [snapshot1, snapshot2] = await Promise.all([getDocs(q1), getDocs(q2)]);
-    
-    return [...snapshot1.docs, ...snapshot2.docs].map(readMatch)
+    if (limitCount <= 0) return [];
+    const history = query(publicMatches, or(
+      where('player1Id', '==', playerId), where('player2Id', '==', playerId),
+    ));
+    const dated = query(history, where('date', '>=', firstTimestamp), orderBy('date', 'desc'));
+    const [total, timestamps] = await Promise.all([getCountFromServer(history), getCountFromServer(dated)]);
+    const legacyCount = total.data().count - timestamps.data().count;
+    const legacy = legacyCount > 0 ? (await getDocs(legacyDates(history))).docs : [];
+    let rows: QueryDocumentSnapshot[];
+    if (legacy.length < legacyCount) {
+      // Firestore cannot filter for absent fields. Only histories with missing
+      // dates need a full read to recover matches ordered by createdAt.
+      rows = (await getDocs(history)).docs;
+    } else {
+      const recent = await getDocs(query(dated, limit(limitCount)));
+      rows = [...recent.docs, ...legacy];
+    }
+    return rows.map(readMatch)
       .sort((a, b) => (b.date.getTime() || 0) - (a.date.getTime() || 0))
       .slice(0, limitCount);
   } catch (error) {
@@ -475,12 +493,24 @@ export async function recalculateRankings(): Promise<void> {
 
 const seasonRef = doc(db, 'settings', 'currentSeason');
 
+const isoDateMatches = query(publicMatches, where('date', '>=', ''), where('date', '<=', '\uf8ff'));
+
+async function countMatchesSince(start?: Timestamp): Promise<number> {
+  const [current, legacy] = await Promise.all([
+    getCountFromServer(query(publicMatches, where('date', '>=', start ?? firstTimestamp))),
+    getDocsFromServer(start ? isoDateMatches : legacyDates(publicMatches)),
+  ]);
+  // Compare ISO dates by instant and exclude malformed imports as in matchesSince.
+  const cutoff = start?.toMillis() ?? -Infinity;
+  return current.data().count + legacy.docs.filter(row => readMatch(row).date.getTime() >= cutoff).length;
+}
+
 async function matchesSince(start?: Timestamp): Promise<Match[]> {
   const source = publicMatches;
   // Timestamp inequalities don't match string values. Older imports can contain
   // ISO dates with offsets, so compare their parsed instants instead of strings.
   const queries = start
-    ? [query(source, where('date', '>=', start)), query(source, where('date', '>=', ''), where('date', '<=', '\uf8ff'))]
+    ? [query(source, where('date', '>=', start)), isoDateMatches]
     : [query(source, orderBy('date', 'desc'))];
   const results = await Promise.all(queries.map(q => getDocsFromServer(q)));
   const entries = new Map<string, { match: Match; time: number }>();
@@ -503,15 +533,25 @@ export class SeasonStartRequired extends Error {
   }
 }
 
-export async function getCurrentSeasonDetails(allowUnknownBoundary = false, roster?: Player[]) {
+async function getSeasonState(allowUnknownBoundary: boolean, roster?: Player[]) {
   const [state, players] = await Promise.all([getDoc(seasonRef).catch(error => {
     if (allowUnknownBoundary && error.code === 'permission-denied') return null;
     throw error;
   }), roster ?? getAllPlayers()]);
   const start = state?.data()?.startedAt as Timestamp | undefined;
   const allTime = !state || (!start && players.some(player => player.lastSeasonTier != null || player.lastSeasonRank != null));
+  return { players, start, allTime, seasonName: (state?.data()?.name as string | undefined) ?? null };
+}
+
+export async function getLeaderboardSummary(roster: Player[]) {
+  const { start, allTime, seasonName } = await getSeasonState(true, roster);
+  return { matchCount: await countMatchesSince(start), allTime, seasonName };
+}
+
+export async function getCurrentSeasonDetails(allowUnknownBoundary = false, roster?: Player[]) {
+  const { players, start, allTime, seasonName } = await getSeasonState(allowUnknownBoundary, roster);
   const matches = await matchesSince(start);
-  return { players, matchCount: matches.length, allTime, seasonName: (state?.data()?.name as string | undefined) ?? null,
+  return { players, matchCount: matches.length, allTime, seasonName,
     startDate: allTime ? null : start?.toDate() ?? matches.at(-1)?.date ?? new Date() };
 }
 
