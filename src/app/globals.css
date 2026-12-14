@@ -90,7 +90,11 @@
 .duel-page :is(a, button, select):focus-visible { outline: 2px solid var(--duel-cyan); outline-offset: 3px; }
 .duel-page button, .duel-page select { cursor: pointer; }
 .duel-page button:disabled { cursor: wait; }
-.duel-artwork { object-fit: cover; object-position: center 40%; }
+.duel-artwork { object-fit: cover; }
+.duel-artwork[data-variant=champion] { object-position: center 37%; }
+.duel-artwork[data-variant=contender] { object-position: center 38%; }
+.duel-artwork[data-variant=detail] { object-position: center 22%; }
+.duel-artwork[data-variant=standings] { object-position: center 42%; }
 
 .duel-nav { border-bottom: 1px solid #303b48; background: #0d131dde; position: relative; z-index: 20; }
 .duel-brand { display: inline-flex; align-items: center; gap: 13px; width: fit-content; }
@@ -262,7 +266,6 @@ dd .duel-streak svg { width: .9em; height: 1em; }
 .duel-standings tbody { --duel-muted: #c5d0dc; }
 .duel-standings tbody tr { position: relative; isolation: isolate; }
 .standings-art { position: absolute; inset: 1px 0 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--duel-panel); }
-.standings-art img { object-position: center 42%; }
 .standings-art::after {
   content: '';
   position: absolute;

@@ -1,6 +1,6 @@
 # Image Upload Setup Guide
 
-This application now supports image uploads for user avatars using Cloudinary. Follow these steps to set up image upload functionality.
+Player avatars, player backgrounds and deck artwork use the same Cloudinary upload preset.
 
 ## Cloudinary Setup
 
@@ -14,12 +14,7 @@ This application now supports image uploads for user avatars using Cloudinary. F
    - Set the preset name (e.g., `yugioh_avatars`)
    - Set Signing Mode to "Unsigned"
    - Configure folder (optional): `avatars/`
-   - Set transformation options if needed:
-     - Width: 400px
-     - Height: 400px
-     - Crop: Fill
-     - Quality: Auto
-     - Format: Auto
+   - Preserve the source aspect ratio. A square avatar crop applied on upload would also cut the sides off wide backgrounds before the editor can preview them.
 
 3. **Environment Variables**
    Add these to your `.env.local` file:
@@ -27,6 +22,27 @@ This application now supports image uploads for user avatars using Cloudinary. F
    NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=your_cloud_name_here
    NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=your_upload_preset_name
    ```
+
+## Choosing player backgrounds
+
+In **Manage players**, **Add player**, **My profile** or **Deck archetypes**, start with one shared image. Select the monster’s face to set the focal point, then check the **Desktop** and **Phone** previews.
+
+- Select **Crop image** for a view. Drag the image or use the arrow keys to position it. Zoom from 100% to 300% for a closer crop. For podium cards, check both **#1** and **#2–3**.
+- Select **Apply crop**, then save the form. Each crop keeps the original image URL and its own position and zoom. Replacing the shared image leaves cropped views intact. The same crop applies to desktop and phone.
+- If the subject still gets cut off, choose **Use separate image** (or **Edit image** for a custom view) and upload a different file or paste a direct HTTPS image URL.
+- To undo a crop, choose **Edit crop**, **Reset**, then **Apply crop**. To remove a separate image, choose **Edit image** and **Use shared image**.
+
+| View | Suggested desktop image | Aspect ratio |
+| --- | --- | --- |
+| Shared image and podium cards | 1920 × 1080 px | 16:9 |
+| Player detail | 2100 × 600 px | 7:2 |
+| Standings | 2560 × 160 px | 16:1 |
+
+These are starting sizes. The available space changes with screen width, rank and name length. Both podium previews use the same card image.
+
+Clearing a separate image restores the shared image for that view. Clearing the shared image keeps any separate images. When a player has neither image for a view, the page uses the primary deck’s artwork.
+
+Deploy the updated `firestore.rules` before releasing the editor so players can save `backgroundSettings`. Existing shared images require no migration.
 
 ## Features
 
@@ -112,4 +128,4 @@ If you prefer not to use Cloudinary, you can:
 3. **Other Cloud Providers**
    - Adapt the upload logic for AWS S3, Google Cloud Storage, etc.
    - Update the `uploadImageToCloudinary` function
-   - Modify environment variables accordingly 
+   - Modify environment variables accordingly

@@ -4,6 +4,26 @@ export interface PlayerDeck {
   isMain: boolean; // Main deck for display
 }
 
+export type BackgroundView = 'card' | 'detail' | 'standings';
+
+/** Whole percentages of the source image, measured from the top left. */
+export interface BackgroundFocus {
+  x: number;
+  y: number;
+  /** Magnification in whole percentages, from 100 to 300. */
+  zoom?: number;
+}
+
+export interface BackgroundImage {
+  url: string;
+  focus?: BackgroundFocus;
+}
+
+export interface BackgroundSettings {
+  focus?: BackgroundFocus;
+  variants?: Partial<Record<BackgroundView, BackgroundImage>>;
+}
+
 export interface LadderPosition {
   tier: PlayerTier;
   lp: number;
@@ -29,6 +49,7 @@ export interface Player extends LadderPosition {
   name: string;
   avatar: string;
   backgroundImageUrl?: string;
+  backgroundSettings?: BackgroundSettings | null;
   rank: number;
   wins: number;
   losses: number;
@@ -136,6 +157,7 @@ export interface DeckArchetype {
   description?: string;
   imageUrl?: string; // Archetype image URL
   bossMonsterImageUrl?: string; // Boss monster image for background
+  backgroundSettings?: BackgroundSettings | null;
   createdAt?: Date;
   updatedAt?: Date;
 }

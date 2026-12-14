@@ -13,17 +13,17 @@ interface ImageUploadProps {
     size?: 'sm' | 'md' | 'lg';
     variant?: 'avatar' | 'background';
     disabled?: boolean;
+    removeLabel?: string;
 }
 
 export function ImageUpload({
-    currentImageUrl, onImageChange, onUploadingChange, className = '', size = 'md', variant = 'avatar', disabled,
+    currentImageUrl, onImageChange, onUploadingChange, className = '', size = 'md', variant = 'avatar', disabled, removeLabel,
 }: ImageUploadProps) {
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState('');
     const fileInput = useRef<HTMLInputElement>(null);
     const background = variant === 'background';
-    const previewUrl = background && !currentImageUrl?.startsWith('https://') ? undefined : currentImageUrl;
-    const sizeClass = background ? 'h-16 w-28' : { sm: 'h-16 w-16', md: 'h-24 w-24', lg: 'h-32 w-32' }[size];
+    const sizeClass = { sm: 'h-16 w-16', md: 'h-24 w-24', lg: 'h-32 w-32' }[size];
 
     async function handleFileSelect(event: React.ChangeEvent<HTMLInputElement>) {
         const file = event.target.files?.[0];
@@ -50,12 +50,14 @@ export function ImageUpload({
     return (
         <div className={'space-y-2 ' + className}>
             <div className="flex flex-wrap items-center gap-4">
-                <Avatar className={sizeClass + ' border border-slate-500 ' + (background ? 'rounded-md' : '')}>
-                    <AvatarImage src={previewUrl || undefined} alt={background ? 'Card background preview' : 'Avatar preview'} className="h-full w-full object-cover" />
-                    <AvatarFallback className={'bg-slate-800 text-slate-400 ' + (background ? 'rounded-md' : '')}>
-                        <ImageIcon className="h-6 w-6" />
-                    </AvatarFallback>
-                </Avatar>
+                {!background && (
+                    <Avatar className={sizeClass + ' border border-slate-500'}>
+                        <AvatarImage src={currentImageUrl || undefined} alt="Avatar preview" className="h-full w-full object-cover" />
+                        <AvatarFallback className="bg-slate-800 text-slate-400">
+                            <ImageIcon className="h-6 w-6" />
+                        </AvatarFallback>
+                    </Avatar>
+                )}
                 <div className="space-y-2">
                     <div className="flex flex-wrap gap-2">
                         <button type="button" onClick={() => fileInput.current?.click()} disabled={uploading || disabled}
@@ -66,7 +68,7 @@ export function ImageUpload({
                         {currentImageUrl && (
                             <button type="button" disabled={uploading || disabled} onClick={() => { setError(''); onImageChange(''); }}
                                 className="rounded-md px-3 py-2 text-sm text-slate-200 hover:bg-slate-700">
-                                {background ? 'Clear background' : 'Remove'}
+                                {removeLabel ?? (background ? 'Clear background' : 'Remove')}
                             </button>
                         )}
                     </div>

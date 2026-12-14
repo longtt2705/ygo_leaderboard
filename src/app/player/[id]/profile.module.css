@@ -24,7 +24,6 @@
   background: #122031;
 }
 .art { position: absolute; inset: 0; z-index: -1; }
-.art img { object-position: center 22%; }
 .art::after {
   content: '';
   position: absolute;

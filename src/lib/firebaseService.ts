@@ -30,7 +30,10 @@ import { auth, db } from './firebase';
 import { PLACEMENT_MATCHES, rankPlayers } from './utils';
 import { fromElo, nextDecayAt, effectiveLadder } from './ladder';
 import { getPlayerDecks, getPrimaryDeck } from './decks';
-import { Player, Match, PlayerTier, Local, DeckArchetype, Snapshot, SeasonConfig, PlayerRating, type LadderPosition, MatchType } from '@/types';
+import {
+  Player, Match, PlayerTier, Local, DeckArchetype, Snapshot, SeasonConfig, PlayerRating, MatchType,
+  type LadderPosition, type BackgroundFocus, type BackgroundSettings,
+} from '@/types';
 
 // Collections
 const PLAYERS_COLLECTION = 'players';
@@ -266,10 +269,8 @@ export function subscribeToPlayerMatches(playerId: string, callback: (matches: M
 }
 
 // User-specific operations
-type ProfileFields = Pick<Player, 'name' | 'decks' | 'locals'> & {
-  avatar?: string;
-  backgroundImageUrl?: string;
-};
+type PlayerBackground = Pick<Player, 'backgroundImageUrl' | 'backgroundSettings'>;
+type ProfileFields = Pick<Player, 'name' | 'decks' | 'locals'> & PlayerBackground & { avatar?: string };
 
 function editableProfileFields(fields: ProfileFields) {
   const decks = getPlayerDecks(fields);
@@ -279,7 +280,6 @@ function editableProfileFields(fields: ProfileFields) {
   return {
     name, decks, mainDeck, locals: fields.locals,
     avatar: fields.avatar || '',
-    backgroundImageUrl: fields.backgroundImageUrl?.trim() || '',
   };
 }
 
@@ -289,28 +289,72 @@ function ownsProfile(uid: string, playerId: string, owner: string | undefined) {
 
 export class PlayerEditConflict extends Error {}
 
+function focusFields(focus?: BackgroundFocus) {
+  if (!focus) return {};
+  const { x, y, zoom } = focus;
+  return { focus: { x, y, ...(zoom !== undefined && { zoom }) } };
+}
+
+// Normalize nested keys in a stable order so equivalent Firestore maps compare equally.
+export function playerBackground(fields: PlayerBackground, original?: PlayerBackground): PlayerBackground {
+  const backgroundImageUrl = (fields.backgroundImageUrl ?? original?.backgroundImageUrl)?.trim() || '';
+  const inherit = fields.backgroundSettings === undefined;
+  const settings = inherit ? original?.backgroundSettings : fields.backgroundSettings;
+  // A different shared image invalidates its previous focal point, never the per-view art.
+  const keepFocus = backgroundImageUrl && (!inherit || backgroundImageUrl === original?.backgroundImageUrl?.trim());
+  const backgroundSettings: BackgroundSettings = keepFocus ? focusFields(settings?.focus) : {};
+  for (const view of ['card', 'detail', 'standings'] as const) {
+    const image = settings?.variants?.[view];
+    if (!image?.url.trim()) continue;
+    backgroundSettings.variants ??= {};
+    backgroundSettings.variants[view] = { url: image.url.trim(), ...focusFields(image.focus) };
+  }
+  return backgroundSettings.focus || backgroundSettings.variants
+    ? { backgroundImageUrl, backgroundSettings } : { backgroundImageUrl };
+}
+
+interface BackgroundEdit {
+  updates: PlayerBackground;
+  needsUpdate(current: PlayerBackground): boolean;
+}
+
+// Compare the shared image, per-view overrides and their focus points as a single edit.
+export function backgroundEdit(original: Player, fields: PlayerBackground): BackgroundEdit | null {
+  const before = JSON.stringify(playerBackground(original));
+  const updates = playerBackground(fields, original);
+  const after = JSON.stringify(updates);
+  if (before === after) return null;
+  if (original.backgroundSettings && !updates.backgroundSettings) updates.backgroundSettings = null;
+  return {
+    updates,
+    needsUpdate(current) {
+      const live = JSON.stringify(playerBackground(current));
+      if (live === after) return false;
+      if (live !== before) {
+        throw new PlayerEditConflict('This player’s background changed while the form was open. Reload the player to review it.');
+      }
+      return true;
+    },
+  };
+}
+
 export function playerSaveError(error: unknown): string {
   if (isFirestoreQuotaError(error)) {
-    return 'Firestore reached its quota. Keep this form open or copy the Image URL before closing it, then retry the save later.';
+    return 'Firestore reached its quota. Keep this form open or copy the image URLs before closing it, then retry the save later.';
   }
   return error instanceof Error ? error.message : 'Could not save the player profile.';
 }
 
 // Keep the usual atomic check unless Firestore rejects the transaction read.
 // A background is independent of the match record and private rating.
-export async function savePlayerBackground(original: Player, backgroundImageUrl: string, ownerUid?: string) {
-  const ref = doc(db, PLAYERS_COLLECTION, original.id);
+export async function savePlayerBackground(playerId: string, edit: BackgroundEdit, ownerUid?: string) {
+  const ref = doc(db, PLAYERS_COLLECTION, playerId);
   function needsUpdate(snapshot: DocumentSnapshot) {
     if (!snapshot.exists()) throw new Error('This player has been deleted.');
     if (ownerUid && !ownsProfile(ownerUid, snapshot.id, snapshot.data().userId)) {
       throw new Error('This player is no longer linked to your account. Reload your profile.');
     }
-    const current = snapshot.data().backgroundImageUrl?.trim() || '';
-    if (current === backgroundImageUrl) return false;
-    if (current !== (original.backgroundImageUrl?.trim() || '')) {
-      throw new PlayerEditConflict('This player’s background changed while the form was open. Reload the player to review it.');
-    }
-    return true;
+    return edit.needsUpdate(snapshot.data());
   }
 
   // Stop the SDK from retrying a quota failure. Never retry a failed write.
@@ -321,12 +365,12 @@ export async function savePlayerBackground(original: Player, backgroundImageUrl:
         if (isFirestoreQuotaError(error)) throw readQuota;
         throw error;
       });
-      if (needsUpdate(current)) transaction.update(ref, { backgroundImageUrl, updatedAt: serverTimestamp() });
+      if (needsUpdate(current)) transaction.update(ref, { ...edit.updates, updatedAt: serverTimestamp() });
     });
   } catch (error) {
     if (error !== readQuota) throw error;
     if (needsUpdate(await getDocFromServer(ref))) {
-      await updatePlayer(original.id, { backgroundImageUrl });
+      await updatePlayer(playerId, edit.updates);
     }
   }
 }
@@ -352,6 +396,7 @@ export async function getPlayerByUserId(userId: string): Promise<Player | null> 
 export async function createPlayerProfile(userId: string, fields: ProfileFields): Promise<string> {
   const newPlayer: Omit<Player, 'id'> = {
     ...editableProfileFields(fields),
+    ...playerBackground(fields),
     userId,
     ladderVersion: 1,
     lp: 0,
@@ -386,11 +431,12 @@ export async function updateMyPlayerProfile(player: Player, fields: ProfileField
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Sign in to edit your profile.');
   const updates = editableProfileFields(fields);
-  if (updates.backgroundImageUrl !== (player.backgroundImageUrl?.trim() || '') &&
-      updates.name === player.name.trim() && updates.avatar === (player.avatar || '') &&
+  const background = backgroundEdit(player, fields);
+  if (updates.name === player.name.trim() && updates.avatar === (player.avatar || '') &&
       JSON.stringify(updates.decks) === JSON.stringify(getPlayerDecks(player)) &&
       JSON.stringify(updates.locals) === JSON.stringify(player.locals ?? [])) {
-    return savePlayerBackground(player, updates.backgroundImageUrl, uid);
+    if (background) await savePlayerBackground(player.id, background, uid);
+    return;
   }
   const ref = doc(db, PLAYERS_COLLECTION, player.id);
   await runTransaction(db, async transaction => {
@@ -398,7 +444,8 @@ export async function updateMyPlayerProfile(player: Player, fields: ProfileField
     if (!current.exists() || !ownsProfile(uid, current.id, current.data().userId)) {
       throw new Error('This player is no longer linked to your account. Reload your profile.');
     }
-    transaction.update(ref, { ...updates, updatedAt: serverTimestamp() });
+    const artwork = background?.needsUpdate(current.data()) ? background.updates : {};
+    transaction.update(ref, { ...updates, ...artwork, updatedAt: serverTimestamp() });
   });
 }
 

@@ -10,7 +10,7 @@ import { PlayerEditConflict, saveAdminPlayer } from '@/lib/saveAdminPlayer';
 import { ArrowLeft, Plus, Edit, Trash2, Search, Users, Save, X } from 'lucide-react';
 import Link from 'next/link';
 import { UniversalImage } from '@/components/UniversalImage';
-import { DeckRosterEditor } from '@/components/DeckRosterEditor';
+import { DeckRosterEditor, useDeckArchetypes } from '@/components/DeckRosterEditor';
 import { PlayerBackgroundEditor } from '@/components/PlayerBackgroundEditor';
 import { getPlayerDecks, getPrimaryDeck } from '@/lib/decks';
 import { ImageUpload } from '@/components/ImageUpload';
@@ -30,6 +30,7 @@ interface PlayerFormData {
     losses: string;
     decks: PlayerDeck[];
     backgroundImageUrl: string;
+    backgroundSettings?: Player['backgroundSettings'];
     locals: string[];
     avatar: string;
 }
@@ -40,6 +41,7 @@ function PlayersManagement() {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [showForm, setShowForm] = useState(false);
+    const archetypes = useDeckArchetypes(showForm);
     const [showRating, setShowRating] = useState(false);
     const [originalElo, setOriginalElo] = useState<number>();
     const [ratingError, setRatingError] = useState(false);
@@ -128,6 +130,7 @@ function PlayersManagement() {
             losses: String(player.losses),
             decks: getPlayerDecks(player),
             backgroundImageUrl: player.backgroundImageUrl || '',
+            backgroundSettings: player.backgroundSettings,
             locals: player.locals || [],
             avatar: player.avatar
         });
@@ -452,7 +455,7 @@ function PlayersManagement() {
                                 </div>
                             </div>
 
-                            <DeckRosterEditor decks={formData.decks} onChange={decks => setFormData(prev => ({ ...prev, decks }))} disabled={formLoading || uploading} />
+                            <DeckRosterEditor archetypes={archetypes} decks={formData.decks} onChange={decks => setFormData(prev => ({ ...prev, decks }))} disabled={formLoading || uploading} />
 
                             <div>
                                 <label className="block text-sm font-medium text-slate-300 mb-2">
@@ -466,8 +469,9 @@ function PlayersManagement() {
                                 />
                             </div>
 
-                            <PlayerBackgroundEditor value={formData.backgroundImageUrl} disabled={uploading || formLoading}
-                                onChange={backgroundImageUrl => setFormData(prev => ({ ...prev, backgroundImageUrl }))} onUploadingChange={setUploading} />
+                            <PlayerBackgroundEditor player={formData} archetypes={archetypes}
+                                disabled={uploading || formLoading} onUploadingChange={setUploading}
+                                onChange={(backgroundImageUrl, backgroundSettings) => setFormData(prev => ({ ...prev, backgroundImageUrl, backgroundSettings }))} />
 
                             <div>
                                 <label className="block text-sm font-medium text-slate-300 mb-2">

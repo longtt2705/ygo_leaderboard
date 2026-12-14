@@ -49,8 +49,6 @@
   z-index: -1;
   overflow: hidden;
 }
-.duel-champion .duel-artwork { object-position: center 37%; }
-.duel-contender .duel-artwork { object-position: center 38%; }
 .duel-contender img[data-field-art] { transform: scale(1.8); }
 .duel-contender[data-place="2"] img[data-field-art] { transform-origin: 10% 10%; }
 .duel-contender[data-place="3"] img[data-field-art] { transform-origin: 55% 95%; }

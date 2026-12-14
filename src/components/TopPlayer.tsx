@@ -42,7 +42,7 @@ export function TopPlayer({ player, archetypes, isBottomTwo }: TopPlayerProps) {
       </span>
       <div className="duel-podium-face ranked-frame-face">
         <div className="duel-podium-art">
-          <PlayerArtwork player={player} archetypes={archetypes} priority={champion} />
+          <PlayerArtwork player={player} archetypes={archetypes} variant={champion ? 'champion' : 'contender'} priority={champion} />
           {winRateTier && <span className={winRateStyles.foil} aria-hidden />}
         </div>
         <div className="duel-podium-details">

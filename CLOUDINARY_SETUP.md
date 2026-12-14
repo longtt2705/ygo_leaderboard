@@ -22,7 +22,7 @@ This project uses Cloudinary for image uploads, specifically for deck archetype 
      - **Folder**: `yugioh-archetypes` (optional, for organization)
      - **Allowed formats**: `jpg,png,webp`
      - **Max file size**: `5000000` (5MB)
-     - **Image transformations**: You can add automatic optimizations here
+     - Preserve the original aspect ratio for [player backgrounds](IMAGE_UPLOAD_SETUP.md#choosing-player-backgrounds).
    - Save the preset
 
 4. **Update Environment Variables**
@@ -54,7 +54,7 @@ This project uses Cloudinary for image uploads, specifically for deck archetype 
 ## Optional Enhancements
 
 You can enhance the Cloudinary setup by:
-- Adding automatic image transformations (resize, crop, format conversion)
+- Adding automatic image transformations that preserve the composition
 - Setting up webhooks for upload notifications
 - Adding folder organization for different image types
-- Implementing signed uploads for additional security 
+- Implementing signed uploads for additional security

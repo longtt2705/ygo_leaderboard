@@ -4,10 +4,10 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { createPlayerProfile, getAllLocals } from '@/lib/firebaseService';
-import { Local, PlayerDeck } from '@/types';
+import { BackgroundSettings, Local, PlayerDeck } from '@/types';
 import { ArrowLeft, User, MapPin, Save, X } from 'lucide-react';
 import Link from 'next/link';
-import { DeckRosterEditor } from '@/components/DeckRosterEditor';
+import { DeckRosterEditor, useDeckArchetypes } from '@/components/DeckRosterEditor';
 import { PlayerBackgroundEditor } from '@/components/PlayerBackgroundEditor';
 import { getPrimaryDeck } from '@/lib/decks';
 import { ImageUpload } from '@/components/ImageUpload';
@@ -25,6 +25,7 @@ function AddPlayerForm() {
         name: '',
         decks: [] as PlayerDeck[],
         backgroundImageUrl: '',
+        backgroundSettings: null as BackgroundSettings | null,
         locals: [] as string[],
         avatar: ''
     });
@@ -35,6 +36,7 @@ function AddPlayerForm() {
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const router = useRouter();
+    const archetypes = useDeckArchetypes();
 
     // Load the local tournaments for registration.
     useEffect(() => {
@@ -68,6 +70,7 @@ function AddPlayerForm() {
                 name: formData.name,
                 decks: formData.decks,
                 backgroundImageUrl: formData.backgroundImageUrl,
+                backgroundSettings: formData.backgroundSettings,
                 locals: formData.locals,
                 avatar: formData.avatar || ''
             };
@@ -80,6 +83,7 @@ function AddPlayerForm() {
                 name: '',
                 decks: [],
                 backgroundImageUrl: '',
+                backgroundSettings: null,
                 locals: [],
                 avatar: ''
             });
@@ -188,7 +192,7 @@ function AddPlayerForm() {
                                 </div>
                             </div>
 
-                            <DeckRosterEditor decks={formData.decks} onChange={decks => setFormData(prev => ({ ...prev, decks }))} disabled={loading} />
+                            <DeckRosterEditor archetypes={archetypes} decks={formData.decks} onChange={decks => setFormData(prev => ({ ...prev, decks }))} disabled={loading} />
 
                             {/* Locals */}
                             <div>
@@ -261,8 +265,9 @@ function AddPlayerForm() {
                                 />
                             </div>
 
-                            <PlayerBackgroundEditor value={formData.backgroundImageUrl} disabled={uploading || loading}
-                                onChange={backgroundImageUrl => setFormData(prev => ({ ...prev, backgroundImageUrl }))} onUploadingChange={setUploading} />
+                            <PlayerBackgroundEditor player={formData} archetypes={archetypes}
+                                disabled={uploading || loading} onUploadingChange={setUploading}
+                                onChange={(backgroundImageUrl, backgroundSettings) => setFormData(prev => ({ ...prev, backgroundImageUrl, backgroundSettings }))} />
 
                             {/* Submit Button */}
                             <button

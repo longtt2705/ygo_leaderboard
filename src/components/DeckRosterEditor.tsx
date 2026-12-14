@@ -5,33 +5,42 @@ import { Layers3, Plus, X } from 'lucide-react';
 import { ArchetypePicker } from './ArchetypePicker';
 import { getAllDeckArchetypes } from '@/lib/firebaseService';
 import seed from '@/data/archetypes.json';
-import type { PlayerDeck } from '@/types';
+import type { DeckArchetype, PlayerDeck } from '@/types';
 
-type DeckChoice = { id: string; name: string };
+// The roster picker and live background previews share the same catalog read.
+export function useDeckArchetypes(enabled = true) {
+    const [decks, setDecks] = useState<DeckArchetype[]>([]);
+    useEffect(() => {
+        if (!enabled) return;
+        let active = true;
+        getAllDeckArchetypes()
+            .then(data => { if (active) setDecks(data); })
+            .catch(() => {}); // Bundled names and artwork are still available.
+        return () => { active = false; };
+    }, [enabled]);
+    return decks;
+}
 
 const emptyPrimary: PlayerDeck = { archetypeId: '', archetypeName: '', isMain: true };
 
-export function DeckRosterEditor({ decks, onChange, disabled }: {
+export function DeckRosterEditor({ decks, archetypes, onChange, disabled }: {
+    archetypes: DeckArchetype[];
     decks: PlayerDeck[];
     onChange: (decks: PlayerDeck[]) => void;
     disabled?: boolean;
 }) {
     const fieldId = useId();
     const [catalog, setCatalog] = useState(seed);
-    const [localDecks, setLocalDecks] = useState<DeckChoice[]>([]);
     const choices = useMemo(() => {
         const byName = new Map(catalog.map(name => [name.toLowerCase(), { name, id: '' }]));
-        for (const deck of localDecks) byName.set(deck.name.toLowerCase(), deck);
+        for (const deck of archetypes) byName.set(deck.name.toLowerCase(), deck);
         return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
-    }, [catalog, localDecks]);
+    }, [catalog, archetypes]);
     const names = useMemo(() => choices.map(choice => choice.name), [choices]);
     const rows = decks.length ? decks : [emptyPrimary];
 
     useEffect(() => {
         const controller = new AbortController();
-        getAllDeckArchetypes()
-            .then(decks => { if (!controller.signal.aborted) setLocalDecks(decks); })
-            .catch(() => {});
         fetch('/api/archetypes', { signal: controller.signal })
             .then(async response => {
                 if (!response.ok) return;

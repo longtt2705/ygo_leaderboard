@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, Save, Users } from 'lucide-react';
 import { AdminLogin } from '@/components/auth/AdminLogin';
-import { DeckRosterEditor } from '@/components/DeckRosterEditor';
+import { DeckRosterEditor, useDeckArchetypes } from '@/components/DeckRosterEditor';
 import { ImageUpload } from '@/components/ImageUpload';
 import { PlayerBackgroundEditor } from '@/components/PlayerBackgroundEditor';
 import { PublicHeader } from '@/components/PublicHeader';
@@ -19,6 +19,7 @@ function profileFields(player: Player | null, displayName: string) {
         avatar: player?.avatar ?? '',
         decks: player ? getPlayerDecks(player) : [],
         backgroundImageUrl: player?.backgroundImageUrl ?? '',
+        backgroundSettings: player?.backgroundSettings ?? null,
         locals: player?.locals ?? [],
     };
 }
@@ -88,6 +89,7 @@ function AccountProfile({ uid, displayName }: { uid: string; displayName: string
     }
 
     const editing = !loading && !loadError && (player || creating);
+    const archetypes = useDeckArchetypes(!!editing);
     return (
         <div className="duel-page">
             <PublicHeader />
@@ -133,14 +135,15 @@ function AccountProfile({ uid, displayName }: { uid: string; displayName: string
                             <input id="display-name" type="text" required value={form.name} onChange={event => setForm({ ...form, name: event.target.value })}
                                 className="w-full rounded-md border border-slate-500 bg-slate-900 px-3 py-2 text-white" />
                         </div>
-                        <DeckRosterEditor decks={form.decks} disabled={saving} onChange={decks => setForm(prev => ({ ...prev, decks }))} />
+                        <DeckRosterEditor archetypes={archetypes} decks={form.decks} disabled={saving} onChange={decks => setForm(prev => ({ ...prev, decks }))} />
                         <fieldset disabled={saving} className="space-y-2">
                             <legend className="mb-1 font-medium">Profile picture</legend>
                             <ImageUpload currentImageUrl={form.avatar} onImageChange={avatar => setForm(prev => ({ ...prev, avatar }))}
                                 onUploadingChange={setUploading} disabled={saving || uploading} />
                         </fieldset>
-                        <PlayerBackgroundEditor value={form.backgroundImageUrl} disabled={saving || uploading} onUploadingChange={setUploading}
-                            onChange={backgroundImageUrl => setForm(prev => ({ ...prev, backgroundImageUrl }))} />
+                        <PlayerBackgroundEditor player={form} archetypes={archetypes}
+                            disabled={saving || uploading} onUploadingChange={setUploading}
+                            onChange={(backgroundImageUrl, backgroundSettings) => setForm(prev => ({ ...prev, backgroundImageUrl, backgroundSettings }))} />
                         {locals.length > 0 && (
                             <fieldset disabled={saving}>
                                 <legend className="mb-2 font-medium">Local tournaments</legend>

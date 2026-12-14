@@ -6,7 +6,7 @@ import { ArrowLeft, Layers3 } from 'lucide-react';
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute';
 import { ArchetypePicker } from '@/components/ArchetypePicker';
 import seed from '@/data/archetypes.json';
-import { ImageUpload } from '@/components/ImageUpload';
+import { PlayerBackgroundEditor } from '@/components/PlayerBackgroundEditor';
 import { createDeckArchetype, getAllDeckArchetypes, updateDeckArchetype } from '@/lib/firebaseService';
 import type { DeckArchetype } from '@/types';
 
@@ -77,6 +77,7 @@ function ArchetypeManager() {
             description: (draft.description || '').trim(),
             imageUrl: (draft.imageUrl || '').trim(),
             bossMonsterImageUrl: (draft.bossMonsterImageUrl || '').trim(),
+            backgroundSettings: draft.backgroundSettings ?? null,
         };
         try {
             let id = draft.id;
@@ -126,18 +127,9 @@ function ArchetypeManager() {
                         <input id="archetype-image" className={fieldClass} type="url" pattern="https://.+" title="Enter an HTTPS image URL"
                             value={draft.imageUrl || ''} disabled={busy} onChange={event => setDraft({ ...draft, imageUrl: event.target.value })} />
                     </div>
-                    <fieldset className="space-y-3 rounded-lg border border-slate-600 p-4">
-                        <legend className="px-2 font-semibold">Default card background</legend>
-                        <p className="text-sm text-slate-300">Used on player cards and profiles when this is their primary deck.</p>
-                        <ImageUpload key={draft.name} currentImageUrl={draft.bossMonsterImageUrl} variant="background"
-                            disabled={saving} onUploadingChange={setUploading}
-                            onImageChange={url => setDraft(current => current && { ...current, bossMonsterImageUrl: url })} />
-                        <label className="block" htmlFor="background-url">Background image URL
-                            <input id="background-url" className={fieldClass} type="url" pattern="https://.+" title="Enter an HTTPS image URL"
-                                value={draft.bossMonsterImageUrl || ''} disabled={busy}
-                                onChange={event => setDraft({ ...draft, bossMonsterImageUrl: event.target.value })} />
-                        </label>
-                    </fieldset>
+                    <PlayerBackgroundEditor key={draft.name} archetype={draft}
+                        disabled={busy} onUploadingChange={setUploading}
+                        onChange={(bossMonsterImageUrl, backgroundSettings) => setDraft(current => current && { ...current, bossMonsterImageUrl, backgroundSettings })} />
                     {error && <p role="alert" className="text-red-300">{error}</p>}
                     {success && <p role="status" className="text-emerald-300">{success}</p>}
                     <button type="submit" className={buttonClass} disabled={busy}>{saving ? 'Saving…' : 'Save archetype'}</button>

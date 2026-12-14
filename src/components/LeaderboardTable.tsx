@@ -35,7 +35,7 @@ export function LeaderboardTable({ players, archetypes, bottomTwoIds }: Leaderbo
               <tr key={player.id} className={ranked ? undefined : 'standings-unranked'} data-bottom-two={isBottomTwo || undefined}>
                 <td className="standings-rank">
                   <span className="standings-art" aria-hidden="true">
-                    <PlayerArtwork player={player} archetypes={archetypes} />
+                    <PlayerArtwork player={player} archetypes={archetypes} variant="standings" />
                   </span>
                   {ranked ? String(player.rank).padStart(2, '0') : '—'}
                 </td>

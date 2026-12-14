@@ -2,12 +2,12 @@ import { deleteField, doc, runTransaction, serverTimestamp } from 'firebase/fire
 import type { Player } from '@/types';
 import { getPlayerDecks } from './decks';
 import { db } from './firebase';
-import { createPlayer, PlayerEditConflict, ratingForPlayer, savePlayerBackground } from './firebaseService';
+import { backgroundEdit, createPlayer, playerBackground, PlayerEditConflict, ratingForPlayer, savePlayerBackground } from './firebaseService';
 import { fromElo } from './ladder';
 import { PLACEMENT_MATCHES } from './utils';
 
-type PublicSettings = Pick<Player, 'name' | 'decks' | 'wins' | 'losses' | 'avatar' | 'locals'> & { backgroundImageUrl: string };
-type Settings = PublicSettings & { elo?: number };
+type PublicSettings = Pick<Player, 'name' | 'decks' | 'wins' | 'losses' | 'avatar' | 'locals'>;
+type Settings = PublicSettings & Pick<Player, 'backgroundSettings'> & { backgroundImageUrl: string; elo?: number };
 
 function playerSettings(player: Player | Settings): PublicSettings {
   return {
@@ -17,7 +17,6 @@ function playerSettings(player: Player | Settings): PublicSettings {
     losses: player.losses,
     avatar: player.avatar || '',
     locals: player.locals ?? [],
-    backgroundImageUrl: player.backgroundImageUrl?.trim() || '',
   };
 }
 
@@ -42,7 +41,7 @@ export async function saveAdminPlayer(original: Player | null, values: Settings,
     const elo = values.elo ?? 1200;
     const record = matchRecord(settings.wins, settings.losses);
     await createPlayer({
-      ...settings, mainDeck, ...record, ...fromElo(elo), ladderVersion: 1,
+      ...settings, ...playerBackground(values), mainDeck, ...record, ...fromElo(elo), ladderVersion: 1,
       ...(record.totalMatches ? { lastRankedAt: Date.now() } : {}), streak: 0, rank: 0, recentMatches: [],
     }, { elo, peakElo: elo });
     return record.totalMatches >= PLACEMENT_MATCHES;
@@ -51,10 +50,10 @@ export async function saveAdminPlayer(original: Player | null, values: Settings,
   const previous = playerSettings(original);
   const keys = Object.keys(settings) as (keyof PublicSettings)[];
   const changed = keys.filter(key => JSON.stringify(settings[key]) !== JSON.stringify(previous[key]));
+  const background = backgroundEdit(original, values);
   const editRating = values.elo !== undefined && values.elo !== originalRating;
-  if (!changed.length && !editRating) return false;
-  if (!editRating && changed.length === 1 && changed[0] === 'backgroundImageUrl') {
-    await savePlayerBackground(original, settings.backgroundImageUrl);
+  if (!changed.length && !editRating) {
+    if (background) await savePlayerBackground(original.id, background);
     return false;
   }
   const ref = doc(db, 'players', original.id);
@@ -70,6 +69,7 @@ export async function saveAdminPlayer(original: Player | null, values: Settings,
       }
     }
     const updates: Partial<Player> = Object.fromEntries(changed.map(key => [key, settings[key]]));
+    if (background?.needsUpdate(live)) Object.assign(updates, background.updates);
     if (updates.decks) updates.mainDeck = mainDeck;
     if (updates.wins !== undefined || updates.losses !== undefined) {
       Object.assign(updates, matchRecord(updates.wins ?? live.wins, updates.losses ?? live.losses));
@@ -95,7 +95,7 @@ export async function saveAdminPlayer(original: Player | null, values: Settings,
         }, { merge: true });
       }
     }
-    if (changed.length) transaction.update(ref, { ...updates, updatedAt: serverTimestamp() });
+    if (Object.keys(updates).length) transaction.update(ref, { ...updates, updatedAt: serverTimestamp() });
     return wasRanked !== isRanked;
   });
 }

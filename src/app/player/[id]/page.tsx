@@ -82,7 +82,7 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
           data-streak-effect={effect} aria-labelledby="player-name">
           <StreakBorder effect={effect} />
           <div className={`ranked-frame-face ${styles.identityFace}`}>
-            <div className={styles.art}><PlayerArtwork player={player} archetypes={archetypes} priority /></div>
+            <div className={styles.art}><PlayerArtwork player={player} archetypes={archetypes} variant="detail" priority /></div>
             <div className={styles.identityBody}>
               <DuelistAvatar player={player} className={styles.avatar} />
               <div className={styles.nameplate}>

@@ -11,9 +11,32 @@ service cloud.firestore {
     function published() {
       return resource.data.get('ladderVersion', 0) == 1;
     }
+    function validFocus(focus) {
+      return focus is map && focus.keys().hasOnly(['x', 'y', 'zoom']) &&
+        focus.x is int && focus.x >= 0 && focus.x <= 100 &&
+        focus.y is int && focus.y >= 0 && focus.y <= 100 &&
+        (!('zoom' in focus) || (focus.zoom is int && focus.zoom >= 100 && focus.zoom <= 300));
+    }
+    function validBackgroundImage(image) {
+      return image is map && image.keys().hasOnly(['url', 'focus']) &&
+        image.url is string && image.url.matches('https://[^/\\s?#]+[^\\s]*') &&
+        (!('focus' in image) || validFocus(image.focus));
+    }
+    function validVariants(variants) {
+      return variants is map && variants.keys().hasOnly(['card', 'detail', 'standings']) &&
+        (!('card' in variants) || validBackgroundImage(variants.card)) &&
+        (!('detail' in variants) || validBackgroundImage(variants.detail)) &&
+        (!('standings' in variants) || validBackgroundImage(variants.standings));
+    }
+    function validBackgroundSettings() {
+      let settings = request.resource.data.get('backgroundSettings', null);
+      return settings == null || (settings is map && settings.keys().hasOnly(['focus', 'variants']) &&
+        (!('focus' in settings) || validFocus(settings.focus)) &&
+        (!('variants' in settings) || validVariants(settings.variants)));
+    }
     function publicPlayer() {
-      return request.resource.data.ladderVersion == 1 && request.resource.data.keys().hasOnly([
-        'id', 'userId', 'name', 'avatar', 'backgroundImageUrl', 'rank', 'wins', 'losses',
+      return request.resource.data.ladderVersion == 1 && validBackgroundSettings() && request.resource.data.keys().hasOnly([
+        'id', 'userId', 'name', 'avatar', 'backgroundImageUrl', 'backgroundSettings', 'rank', 'wins', 'losses',
         'winRate', 'tier', 'lp', 'locals', 'decks', 'mainDeck', 'totalMatches', 'streak',
         'recentMatches', 'lastSeasonRank', 'lastSeasonTier', 'lastRankedAt', 'migrationRank',
         'createdAt', 'updatedAt', 'ladderVersion'
@@ -45,7 +68,7 @@ service cloud.firestore {
       allow create: if writesOpen() && publicPlayer() && (admin() || initialProfile(id));
       allow update: if writesOpen() && published() && publicPlayer() && (admin() ||
         (ownsProfile(id) && profileFieldsValid() && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'name', 'avatar', 'backgroundImageUrl', 'locals', 'decks', 'mainDeck', 'updatedAt'
+          'name', 'avatar', 'backgroundImageUrl', 'backgroundSettings', 'locals', 'decks', 'mainDeck', 'updatedAt'
         ])));
       allow delete: if writesOpen() && admin() && published();
     }
@@ -80,7 +103,8 @@ service cloud.firestore {
     }
     match /{catalog}/{id} {
       allow read: if catalog in ['locals', 'deckArchetypes'];
-      allow write: if catalog in ['locals', 'deckArchetypes'] && admin();
+      allow write: if catalog in ['locals', 'deckArchetypes'] && admin() &&
+        (catalog == 'locals' || request.resource == null || validBackgroundSettings());
     }
   }
 }
