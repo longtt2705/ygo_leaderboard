@@ -54,6 +54,7 @@ test('repairs the active season, preserves archives, and calculates bounties usi
   assert.equal((await getDoc(b)).get('streak'), -1);
   const recorded = (await getDoc(doc(db, 'matches', 'bounty'))).data()!;
   assert.equal(recorded.winnerElo, undefined);
+  assert.deepEqual(recorded.player1Ladder.breakdown, { base: 39, bountyBonus: 15 });
   assert.deepEqual(recorded.player1Ladder.before, fromElo(1300));
   assert.deepEqual(recorded.player1Ladder.after, { tier: (await getDoc(a)).get('tier'), lp: (await getDoc(a)).get('lp') });
   const savedLp = (await getDoc(a)).get('lp');

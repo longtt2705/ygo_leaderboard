@@ -187,8 +187,11 @@ test('a single transaction settles decay, placement and bonuses once across conc
   assert.equal(rating.get('streakBonus'), 4);
   assert.deepEqual([rating.get('player1EloChange'), rating.get('player2EloChange')], [-40, 30]);
   assert.deepEqual(match.get('player1Ladder'), { before: null, after: pos(T.GOLD, 30) });
-  assert.deepEqual(match.get('player2Ladder'), { before: pos(T.PLATINUM, 70), after: pos(T.EMERALD, 0) });
+  assert.deepEqual(match.get('player2Ladder'), {
+    before: pos(T.PLATINUM, 70), after: pos(T.EMERALD, 0),
+    breakdown: { base: 20, dominantWinBonus: 6, streakBonus: 4 },
+  });
   assert.equal(typeof winner.get('lastRankedAt'), 'number');
   assert.equal(winner.get('lastRankedAt'), loser.get('lastRankedAt'));
-  assert.doesNotMatch(JSON.stringify([winner.data(), loser.data(), match.data()]), /elo|bonus/i);
+  assert.doesNotMatch(JSON.stringify([winner.data(), loser.data(), match.data()]), /elo|catchUpWinsLeft|kFactor/i);
 });

@@ -11,6 +11,27 @@ service cloud.firestore {
     function published() {
       return resource.data.get('ladderVersion', 0) == 1;
     }
+    function validPosition(position) {
+      return position == null || (position is map && position.keys().hasOnly(['tier', 'lp']) &&
+        position.tier is string && position.lp is int);
+    }
+    function optionalBonus(points, key) {
+      return !(key in points) || (points[key] is int && points[key] > 0);
+    }
+    function validBreakdown(points) {
+      return points is map && points.keys().hasOnly([
+          'base', 'dominantWinBonus', 'streakBonus', 'bountyBonus', 'catchUpBonus', 'lossProtection'
+        ]) && points.base is int &&
+        optionalBonus(points, 'dominantWinBonus') && optionalBonus(points, 'streakBonus') &&
+        optionalBonus(points, 'bountyBonus') && optionalBonus(points, 'catchUpBonus') &&
+        optionalBonus(points, 'lossProtection');
+    }
+    function validMatchLadder(change) {
+      return change is map && change.keys().hasOnly(['before', 'after', 'breakdown']) &&
+        validPosition(change.before) && validPosition(change.after) &&
+        (!('breakdown' in change) ||
+          (change.before != null && change.after != null && validBreakdown(change.breakdown)));
+    }
     function validFocus(focus) {
       return focus is map && focus.keys().hasOnly(['x', 'y', 'zoom']) &&
         focus.x is int && focus.x >= 0 && focus.x <= 100 &&
@@ -80,7 +101,9 @@ service cloud.firestore {
           'id', 'player1Id', 'player2Id', 'player1Name', 'player2Name', 'player1Deck', 'player2Deck',
           'winnerId', 'date', 'createdAt', 'duration', 'matchType', 'winnerScore', 'loserScore',
           'ladderVersion', 'player1Ladder', 'player2Ladder'
-        ]);
+        ]) &&
+        (!('player1Ladder' in request.resource.data) || validMatchLadder(request.resource.data.player1Ladder)) &&
+        (!('player2Ladder' in request.resource.data) || validMatchLadder(request.resource.data.player2Ladder));
       allow delete: if writesOpen() && admin() && published();
     }
     match /snapshots/{id} {

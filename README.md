@@ -76,7 +76,7 @@ npm start
 ### Player Profiles
 - Click on any player name or avatar to view their detailed profile
 - See comprehensive match history with win/loss records
-- Track LP gains, losses and tier changes in recorded matches
+- See base LP, each earned bonus, loss protection and tier changes in recorded matches
 - View deck archetype preferences and performance
 
 ### Archetype catalog
@@ -119,6 +119,8 @@ yugioh-leaderboard/
 The fifth ranked match places a duelist. Wood through Diamond promote at 100 LP and carry excess points into the next tier. A loss from positive LP stops at zero. At zero, a further LP deduction drops the player one tier and applies the deduction from 100 LP. Wood has a floor of zero.
 
 Master, Grandmaster and Challenger share a cumulative LP pool with thresholds of 0, 200 and 400. Crossing either upper threshold changes the title immediately. Losing LP from Master 0 LP returns the duelist to Diamond. Ranked results start with each player's signed Elo adjustment, including the winner's bonuses.
+
+Recent matches shows the net LP change and, when recorded, the base LP and separate 2–0, streak, bounty and catch-up bonuses. The base includes rounding and any minimum award. Loss protection shows how much of a deduction the cap or zero floor prevented. Placements have no starting LP to compare. The profile reads these amounts from the public match document. Elo ratings remain private. See [backfilling LP breakdowns](FIREBASE_SETUP.md#backfill-lp-breakdowns) for existing matches.
 
 Every 14 full days since the last ranked match costs one tier down to Wood. The player keeps progress within the tier up to the destination tier's maximum. Inactivity leaves private Elo intact. Archived standings preserve the positions at the time of the snapshot.
 

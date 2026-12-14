@@ -27,3 +27,42 @@ test('handles zero, unfinished placements, first placement result and legacy rec
   assert.deepEqual(matchHistoryPoints({ ...match, player1Ladder: { before: null, after: pos } }, 'a'), { label: 'Silver 0 LP', transition: 'Placement complete' });
   assert.deepEqual(matchHistoryPoints({ ...match, player1Ladder: { before: pos, after: pos } }, 'a'), { label: '0 LP' });
 });
+
+test('shows the signed base and each adjustment for the selected player only', () => {
+  const current = { ...match, loserScore: 0,
+    player1Ladder: {
+      before: { tier: T.GOLD, lp: 0 }, after: { tier: T.GOLD, lp: 0 },
+      breakdown: { base: -12, lossProtection: 12 },
+    },
+    player2Ladder: {
+      before: { tier: T.SILVER, lp: 63 }, after: { tier: T.GOLD, lp: 0 },
+      breakdown: { base: 9, dominantWinBonus: 5, streakBonus: 4, bountyBonus: 7, catchUpBonus: 12 },
+    },
+  };
+  assert.deepEqual(matchHistoryPoints(current, 'a'), {
+    label: '0 LP', breakdown: [{ label: 'Base LP', amount: '-12' }, { label: 'Loss protection', amount: '+12' }],
+  });
+  assert.deepEqual(matchHistoryPoints(current, 'b'), {
+    label: '+37 LP', transition: 'Silver → Gold',
+    breakdown: [
+      { label: 'Base LP', amount: '+9' }, { label: '2–0 bonus', amount: '+5' },
+      { label: 'Streak bonus', amount: '+4' }, { label: 'Bounty', amount: '+7' },
+      { label: 'Catch-up', amount: '+12' },
+    ],
+  });
+  assert.equal(matchHistoryPoints(current, 'other'), null);
+});
+
+test('omits zero bonuses and unrelated fields, and keeps the total if the breakdown is inconsistent', () => {
+  const before = { tier: T.GOLD, lp: 20 };
+  const after = { tier: T.GOLD, lp: 29 };
+  const breakdown = { base: 9, streakBonus: 0, winnerElo: 1550 };
+  assert.deepEqual(matchHistoryPoints({ ...match, player2Ladder: { before, after, breakdown } }, 'b'), {
+    label: '+9 LP', breakdown: [{ label: 'Base LP', amount: '+9' }],
+  });
+  for (const invalid of [{ base: 7 }, { base: 8.5, streakBonus: 0.5 }, { base: 10, streakBonus: -1 }]) {
+    assert.deepEqual(matchHistoryPoints({ ...match, player2Ladder: { before, after, breakdown: invalid } }, 'b'), { label: '+9 LP' });
+  }
+  assert.deepEqual(matchHistoryPoints({ ...match, player2Ladder: { before: null, after, breakdown } }, 'b'),
+    { label: 'Gold 29 LP', transition: 'Placement complete' });
+});

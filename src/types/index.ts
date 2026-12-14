@@ -29,9 +29,19 @@ export interface LadderPosition {
   lp: number;
 }
 
+export interface LpBreakdown {
+  base: number;
+  dominantWinBonus?: number;
+  streakBonus?: number;
+  bountyBonus?: number;
+  catchUpBonus?: number;
+  lossProtection?: number;
+}
+
 export interface LadderChange {
   before: LadderPosition | null;
   after: LadderPosition | null;
+  breakdown?: LpBreakdown;
 }
 
 export interface PlayerRating {

@@ -4,6 +4,7 @@ import { getPlayerDecks } from './decks';
 import { db } from './firebase';
 import { readPlayersForUpdate, ratingForPlayer } from './firebaseService';
 import { matchLadderChange, PLACEMENT_MATCHES, rankPlayers } from './ladder';
+import { withLpBreakdown } from './lpBreakdown';
 import { calculateElo, getKFactor } from './utils';
 
 export interface RankedMatchInput {
@@ -75,10 +76,12 @@ export async function recordRankedMatch(matchId: string, input: RankedMatchInput
     const loss = points.newLoserElo - loserRating.elo;
     const winnerResult = matchLadderChange(winner, points.newWinnerElo, gain, asOf, winnerRating.catchUpWinsLeft);
     const loserResult = matchLadderChange(loser, points.newLoserElo, loss, asOf, loserRating.catchUpWinsLeft);
+    const winnerLadder = withLpBreakdown(winnerResult.ladder, gain, points);
+    const loserLadder = withLpBreakdown(loserResult.ladder, loss);
     const match: Omit<Match, 'id' | 'date'> = {
       ...input, ladderVersion: 1, player1Name: player1.name, player2Name: player2.name,
-      player1Ladder: firstWon ? winnerResult.ladder : loserResult.ladder,
-      player2Ladder: firstWon ? loserResult.ladder : winnerResult.ladder,
+      player1Ladder: firstWon ? winnerLadder : loserLadder,
+      player2Ladder: firstWon ? loserLadder : winnerLadder,
       duration: 30, matchType: MatchType.RANKED,
     };
     const matchRating: MatchRating = {

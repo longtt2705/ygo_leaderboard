@@ -110,6 +110,25 @@ The migration preserves stored tiers and converts progress within each tier to L
 
 Private Elo is stored in `playerRatings`, `matchRatings` and `snapshotRatings`. Public list queries on `players`, `matches` and `snapshots` must include `where('ladderVersion', '==', 1)`. Owners can edit display fields on their own profile. Match results, rank data, archives and rating writes require an organizer. Only trusted project operators can grant organizers or manage the migration lock.
 
+### Backfill LP breakdowns
+
+After deploying the updated rules and app, new ranked results include public LP details. To restore those details for matches already played on the LP ladder, use the Admin SDK credentials and project ID from Step 7. Preview the counts first.
+
+```bash
+npx tsx scripts/backfill-lp-breakdowns.ts --project "$PROJECT_ID"
+```
+
+The preview reads versioned matches and the saved adjustments for matches missing a breakdown. It reports how many matches and individual player breakdowns can be updated. `skippedSeats` counts players whose saved adjustments are missing or inconsistent. Pre-ladder matches and placements have no LP change to restore.
+
+Apply the updates and repeat the preview to verify that no eligible matches remain.
+
+```bash
+npx tsx scripts/backfill-lp-breakdowns.ts --project "$PROJECT_ID" --apply
+npx tsx scripts/backfill-lp-breakdowns.ts --project "$PROJECT_ID"
+```
+
+The script writes only missing `player1Ladder.breakdown` and `player2Ladder.breakdown` fields. It preserves existing breakdowns, results, standings and private ratings. If a match changes during the run, the write fails and you can rerun the script.
+
 ## Step 8. Run the application
 
 `npm run dev` connects to the Firebase project configured in `.env.local`. For local UI testing without using that project's quota, start the Firebase emulators in one terminal and the app in another.

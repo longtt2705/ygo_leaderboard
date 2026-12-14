@@ -45,7 +45,15 @@ function DuelRow({ match, playerId }: { match: Match; playerId: string }) {
         </div>
       </div>
       <div className={styles.when}>
-        {points && <><strong>{points.label}</strong>{points.transition && <small>{points.transition}</small>}</>}
+        {points && <strong>{points.label}</strong>}
+        {points?.transition && <small>{points.transition}</small>}
+        {points?.breakdown && (
+          <dl className={styles.breakdown} aria-label="LP breakdown">
+            {points.breakdown.map(({ label, amount }) => (
+              <div key={label}><dt>{label}</dt><dd>{amount}</dd></div>
+            ))}
+          </dl>
+        )}
         {Number.isFinite(match.date.getTime()) && <time dateTime={match.date.toISOString()}>{matchDate.format(match.date)}</time>}
       </div>
     </li>

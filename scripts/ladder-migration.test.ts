@@ -129,6 +129,31 @@ test('migrates old standings and enforces private ratings across every Firestore
   assert.equal((await getDocs(query(collection(guest, 'snapshots'), where('ladderVersion', '==', 1), orderBy('createdAt','desc')))).size, 1);
   assert.equal((await getDocs(query(collection(guest, 'matches'), where('ladderVersion', '==', 1),
     where('date', '>=', new Date(lastGame))))).size, 2);
+
+  // Public LP details can be added to a ranked match without publishing its private rating.
+  const ranked = doc(organizer, 'matches/ranked');
+  const before = { tier: 'silver', lp: 50 };
+  await setDoc(ranked, { ...publicMatch,
+    player1Ladder: { before, after: { tier: 'silver', lp: 81 } },
+    player2Ladder: { before, after: { tier: 'silver', lp: 45 } },
+  });
+  const win = { base: 12, dominantWinBonus: 5, streakBonus: 2, bountyBonus: 9, catchUpBonus: 3 };
+  const loss = { base: -12, lossProtection: 7 };
+  await updateDoc(ranked, { 'player1Ladder.breakdown': win, 'player2Ladder.breakdown': loss });
+  await setDoc(doc(organizer, 'matchRatings/ranked'), { winnerElo: 1400, loserElo: 1300 });
+  const visible = await getDoc(doc(guest, 'matches/ranked'));
+  assert.deepEqual(visible.get('player1Ladder.breakdown'), win);
+  assert.deepEqual(visible.get('player2Ladder.breakdown'), loss);
+  assert.doesNotMatch(JSON.stringify(visible.data()), /elo/i);
+  await assert.rejects(getDoc(doc(guest, 'matchRatings/ranked')), denied);
+  await assert.rejects(updateDoc(doc(owner, 'matches/ranked'), { 'player2Ladder.breakdown.base': -10 }), denied);
+  for (const field of ['player1Ladder.winnerElo', 'player2Ladder.before.elo', 'player1Ladder.after.elo',
+    'player2Ladder.breakdown.eloChange', 'player1Ladder.breakdown.catchUpWinsLeft']) {
+    await assert.rejects(updateDoc(ranked, { [field]: 123 }), denied);
+  }
+  await assert.rejects(updateDoc(ranked, { 'player1Ladder.breakdown.base': { elo: 1500 } }), denied);
+  await assert.rejects(updateDoc(ranked, { 'player2Ladder.breakdown.lossProtection': { elo: 1500 } }), denied);
+
   const newcomer = client('new-player');
   const registration = { ladderVersion: 1, tier: 'silver', lp: 0, rank: 0, wins: 0, losses: 0, winRate: 0,
     totalMatches: 0, streak: 0, recentMatches: [], userId: 'new-player', name: 'New player', decks: [], locals: [] };
