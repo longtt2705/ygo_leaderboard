@@ -69,6 +69,9 @@
   --duel-loss: #ff6467;
   --duel-text: #f7f3e8;
   --duel-muted: #afbdcb;
+  --duel-card-shade:
+    radial-gradient(ellipse 75% 50% at left center, #06101cba, transparent),
+    linear-gradient(to bottom, transparent, #0813208f 38%, #08121ee6 78%, #070e18fa);
   min-height: 100vh;
   color: var(--duel-text);
   background: radial-gradient(ellipse at 83% 4%, #1a2a35 0, transparent 44rem), var(--duel-ink);
@@ -299,6 +302,7 @@ dd .duel-streak svg { width: .9em; height: 1em; }
 .standings-player > div > span, .standings-record small { color: var(--duel-muted); font-size: .72rem; }
 .standings-player > div > span { display: block; margin-top: 4px; overflow-wrap: anywhere; }
 .standings-record small { display: block; }
+.duel-standings td.standings-streak { position: relative; isolation: isolate; }
 .standings-mobile-tier { display: none; }
 .duel-footer { border-top: 1px solid #2a3645; padding-block: 22px; font-size: .77rem; color: #91a0af; }
 
@@ -328,6 +332,7 @@ dd .duel-streak svg { width: .9em; height: 1em; }
   .standings-record small { margin-top: 2px; font-size: .7rem; font-weight: 450; }
   .duel-standings thead .standings-streak { width: 56px; }
   .standings-streak .duel-streak { gap: 3px; font-size: .8rem; }
+  .standings-streak .duel-streak svg { width: 1.15em; height: 1.15em; }
   .duel-standings .standings-tier { display: none; }
   .standings-mobile-tier { display: block; margin-top: 3px; }
   .standings-mobile-tier .duel-tier { --crest-width: 23px; font-size: .71rem; }

@@ -6,7 +6,7 @@ import { getRankedTier, getWinRateTier } from '@/lib/utils';
 import type { DeckArchetype, Player } from '@/types';
 import { DogBadge, DuelistAvatar, getStreakEffect, MatchRecord, Streak, TierMark } from './DuelistIdentity';
 import { PlayerArtwork } from './PlayerArtwork';
-import streakStyles from './streak-effects.module.css';
+import { StreakBorder } from './StreakBorder';
 import winRateStyles from './win-rate.module.css';
 
 interface TopPlayerProps {
@@ -29,16 +29,7 @@ export function TopPlayer({ player, archetypes, isBottomTwo }: TopPlayerProps) {
       data-streak-effect={effect}
       data-win-rate-tier={winRateTier}
     >
-      {effect === 'frost' ? (
-        <span className={streakStyles.frost} aria-hidden />
-      ) : effect && (
-        <span className={streakStyles.fire} aria-hidden>
-          <span className={streakStyles.top} />
-          <span className={streakStyles.right} />
-          <span className={streakStyles.bottom} />
-          <span className={streakStyles.left} />
-        </span>
-      )}
+      <StreakBorder effect={effect} />
       <span className="duel-place-ribbon">
         {champion && (
           <span className="duel-champion-crown">

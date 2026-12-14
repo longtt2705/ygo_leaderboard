@@ -6,9 +6,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getPlayerRating, subscribeToPlayers } from '@/lib/firebaseService';
 import type { Player, PlayerRating } from '@/types';
 
-type Standing = Pick<Player, 'rank' | 'tier' | 'lp' | 'wins' | 'losses'>;
+type Standing = Pick<Player, 'rank' | 'tier' | 'lp' | 'wins' | 'losses' | 'streak'>;
 
-export function PlayerProfileControls({ playerId, rank, tier, lp, wins, losses }: Standing & { playerId: string }) {
+export function PlayerProfileControls({ playerId, rank, tier, lp, wins, losses, streak }: Standing & { playerId: string }) {
   const router = useRouter();
   const { currentUser, isAdmin } = useAuth();
 
@@ -17,17 +17,17 @@ export function PlayerProfileControls({ playerId, rank, tier, lp, wins, losses }
     return subscribeToPlayers(players => {
       const current = players.find(player => player.id === playerId);
       if (current && current.rank === rank && current.tier === tier && current.lp === lp &&
-          current.wins === wins && current.losses === losses) {
+          current.wins === wins && current.losses === losses && current.streak === streak) {
         requested = '';
         return;
       }
-      const key = current ? [current.rank, current.tier, current.lp, current.wins, current.losses].join('/') : 'deleted';
+      const key = current ? [current.rank, current.tier, current.lp, current.wins, current.losses, current.streak].join('/') : 'deleted';
       if (key !== requested) {
         requested = key;
         router.refresh();
       }
     });
-  }, [playerId, rank, tier, lp, wins, losses, router]);
+  }, [playerId, rank, tier, lp, wins, losses, streak, router]);
 
   return isAdmin && currentUser ? <RatingDetails key={currentUser.uid} playerId={playerId} /> : null;
 }

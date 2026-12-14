@@ -66,6 +66,14 @@
 
 .duel-contender[data-frame-tier] { --frame-corner: clamp(34px, 4.5vw, 51px); }
 
+[data-frame-tier][data-streak-effect] {
+  --rim-glow: drop-shadow(0 0 1px var(--streak-ink)) drop-shadow(0 0 4px var(--streak-color))
+    drop-shadow(0 0 8px color-mix(in srgb, var(--streak-color) 55%, transparent));
+}
+[data-frame-tier][data-streak-effect=frost] {
+  --rim-glow: drop-shadow(0 0 1px #d4f6ff) drop-shadow(0 0 5px #6298ffb3);
+}
+
 [data-frame-tier]::before, [data-frame-tier]::after {
   content: '';
   position: absolute;
@@ -77,6 +85,7 @@
   inset: 0;
   border: var(--frame-corner) solid transparent;
   border-image: var(--frame-rim) 100 / var(--frame-corner) stretch;
+  filter: var(--rim-glow, none);
 }
 
 [data-frame-tier]::after {

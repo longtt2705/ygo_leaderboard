@@ -55,15 +55,7 @@
 .duel-contender[data-place="2"] img[data-field-art] { transform-origin: 10% 10%; }
 .duel-contender[data-place="3"] img[data-field-art] { transform-origin: 55% 95%; }
 
-.duel-podium-card[data-streak-effect] {
-  overflow: visible;
-  --rim-glow: drop-shadow(0 0 1px var(--streak-ink)) drop-shadow(0 0 4px var(--streak-color))
-    drop-shadow(0 0 8px color-mix(in srgb, var(--streak-color) 55%, transparent));
-}
-.duel-podium-card[data-streak-effect=frost] {
-  --rim-glow: drop-shadow(0 0 1px #d4f6ff) drop-shadow(0 0 5px #6298ffb3);
-}
-.duel-podium-card::before { filter: var(--rim-glow, none); }
+.duel-podium-card[data-streak-effect] { overflow: visible; }
 .duel-podium-card:hover::before { filter: brightness(1.12) var(--rim-glow,); }
 .duel-podium-card:hover::after { filter: brightness(1.12); }
 
@@ -191,9 +183,7 @@
   z-index: -1;
   inset: -3rem 0 0;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 75% 50% at left center, #06101cba, transparent),
-    linear-gradient(to bottom, transparent, #0813208f 38%, #08121ee6 78%, #070e18fa);
+  background: var(--duel-card-shade);
 }
 .duel-podium-identity {
   --avatar-size: 54px;

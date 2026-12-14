@@ -5,7 +5,8 @@ import { StandingsNotice } from '@/components/StandingsNotice';
 import { getStandingsPreview } from '@/lib/standingsPreview';
 import { PlayerProfileControls } from './PlayerProfileControls';
 import { PlayerArtwork } from '@/components/PlayerArtwork';
-import { DuelistAvatar, MatchRecord, PlayerLocals, Streak, TierMark } from '@/components/DuelistIdentity';
+import { DuelistAvatar, getStreakEffect, MatchRecord, PlayerLocals, Streak, TierMark } from '@/components/DuelistIdentity';
+import { StreakBorder } from '@/components/StreakBorder';
 import { getPlayerDecks } from '@/lib/decks';
 import { getAllPlayers, getPlayerMatches, getAllLocals, getAllDeckArchetypes } from '@/lib/firebaseService';
 import { getRankedTier } from '@/lib/utils';
@@ -62,6 +63,7 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
     getAllPlayers().then(players => players.find(player => player.id === id)), getPlayerMatches(id, 10).catch(() => null), getAllLocals().catch(() => []), getAllDeckArchetypes().catch(() => []),
   ]);
   if (!player) notFound();
+  const effect = getStreakEffect(player.streak);
   const matches = history ?? [];
   const decks = getPlayerDecks(player).sort((a, b) => Number(b.isMain) - Number(a.isMain));
   const localMap = Object.fromEntries(locals.map(local => [local.id, local.name]));
@@ -76,7 +78,9 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
       <div className="duel-shell">
         <Link href="/" className={styles.back}><ArrowLeft size={16} /> Leaderboard</Link>
         {preview && <StandingsNotice expiresAt={preview.expiresAt} />}
-        <section className={styles.identity} data-frame-tier={getRankedTier(player)} aria-labelledby="player-name">
+        <section className={styles.identity} data-frame-tier={getRankedTier(player)}
+          data-streak-effect={effect} aria-labelledby="player-name">
+          <StreakBorder effect={effect} />
           <div className={`ranked-frame-face ${styles.identityFace}`}>
             <div className={styles.art}><PlayerArtwork player={player} archetypes={archetypes} priority /></div>
             <div className={styles.identityBody}>
@@ -91,7 +95,7 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
           </div>
         </section>
         {!preview && <PlayerProfileControls key={id} playerId={id} rank={player.rank} tier={player.tier} lp={player.lp}
-          wins={player.wins} losses={player.losses} />}
+          wins={player.wins} losses={player.losses} streak={player.streak} />}
         <div className={styles.columns}>
           <section className={styles.roster} aria-labelledby="deck-roster">
             <h2 id="deck-roster"><Layers3 size={20} /> Deck roster</h2>

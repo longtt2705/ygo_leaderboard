@@ -1,8 +1,9 @@
 import Link from 'next/link';
 import { getPrimaryDeck } from '@/lib/decks';
 import type { DeckArchetype, Player } from '@/types';
-import { DogBadge, DuelistAvatar, MatchRecord, Streak, TierMark } from './DuelistIdentity';
+import { DogBadge, DuelistAvatar, getStreakEffect, MatchRecord, Streak, TierMark } from './DuelistIdentity';
 import { PlayerArtwork } from './PlayerArtwork';
+import { StreakBorder } from './StreakBorder';
 
 interface LeaderboardTableProps {
   players: Player[];
@@ -50,7 +51,10 @@ export function LeaderboardTable({ players, archetypes, bottomTwoIds }: Leaderbo
                 </td>
                 <td className="standings-tier">{tierMark}</td>
                 <td className="standings-record"><MatchRecord player={player} /><small>{player.winRate}%</small></td>
-                <td className="standings-streak"><Streak player={player} compact /></td>
+                <td className="standings-streak">
+                  <StreakBorder effect={getStreakEffect(player.streak)} compact />
+                  <Streak player={player} compact />
+                </td>
               </tr>
             );
           })}

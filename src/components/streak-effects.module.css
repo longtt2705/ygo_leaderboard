@@ -17,6 +17,8 @@
   background-image: url('/effects/streak-fire.webp');
   background-size: var(--flame-width, calc(var(--flame-height) * 5)) 2400%;
   background-repeat: repeat-x;
+  /* Trim bleed from the preceding sprite frame at fractional pixel ratios. */
+  clip-path: inset(1px -6px -6px);
   filter: hue-rotate(var(--flame-hue)) saturate(1.25)
     drop-shadow(0 0 2px color-mix(in srgb, var(--streak-color) 75%, transparent));
 }
@@ -67,14 +69,37 @@
 /* Nine-slice the 960 × 640 texture to keep each crystal's proportions. */
 .frost {
   --ice: url('/effects/streak-frost.webp');
-  --corner: min(clamp(74px, 20cqw, 112px), calc(5 * var(--podium-inset)));
+  --corner: var(--frost-corner, min(clamp(74px, 20cqw, 112px), calc(5 * var(--podium-inset))));
   position: absolute;
   z-index: 4;
-  inset: max(-12px, calc(var(--frame-rail-top) - .26 * var(--corner))) calc(-.1 * var(--corner))
+  inset: max(-12px, calc(var(--frame-rail-top, 0px) - .26 * var(--corner))) calc(-.1 * var(--corner))
     calc(-.18 * var(--corner)) calc(-.15 * var(--corner));
   border-image: var(--ice) 300 / var(--corner);
   filter: drop-shadow(0 1px 2px #062652cc) drop-shadow(0 0 4px #70ccff99);
   pointer-events: none;
+}
+
+/* Fade the edge into the row artwork and keep the textures behind the count. */
+.edge {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 -12px;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--streak-color) 30%, transparent));
+  box-shadow: inset -2px 0 var(--streak-ink), inset 0 -1px var(--streak-color);
+  mask-image: linear-gradient(90deg, transparent, black 68%);
+}
+
+.edge .bottom {
+  bottom: 0;
+  height: var(--flame-height);
+  mask-image: none;
+}
+
+.edge .frost {
+  --corner: clamp(34px, 4.4vw, 48px);
+  inset: -5px -3px -5px calc(-1 * var(--corner));
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -95,6 +120,7 @@
     mask-position: bottom left;
     animation-delay: -2.7s;
   }
+  .edge .frost::after { content: none; }
   @keyframes glint {
     30%, 100% { background-position: 0 0; }
   }

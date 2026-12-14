@@ -2,20 +2,52 @@
 .back { display: inline-flex; align-items: center; gap: 8px; color: #b9c8d9; padding: 24px 0; font-size: .875rem; }
 .page a:hover { color: #86e1e7; }
 .page a:focus-visible { outline: 2px solid #7cd4dc; outline-offset: 3px; }
-.identity { isolation: isolate; position: relative; overflow: hidden; background: #122031; border: 1px solid #526374; border-bottom-color: #53677d; }
+.identity {
+  --frost-corner: clamp(50px, 7.5vw, 100px);
+  isolation: isolate;
+  position: relative;
+  background: #122031;
+  border: 1px solid #526374;
+  border-bottom-color: #53677d;
+}
 .identity[data-frame-tier] { border: 0; background: #0c131d; }
-.identityFace { position: relative; isolation: isolate; background: #122031; }
-.art { position: absolute; inset: 0 0 0 27%; z-index: -1; }
-.art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,#122031 0%,#122031bc 20%,#1220310a 70%); }
-.identityBody { display: flex; align-items: center; gap: clamp(16px, 3vw, 34px); min-height: 212px; padding: clamp(20px, 4vw, 48px); background: linear-gradient(90deg,#122031 10%,#122031db 34%, transparent 78%); }
-.avatar { --avatar-size: clamp(68px, 10vw, 110px); }
+.identity[data-streak-effect]:not([data-frame-tier]) {
+  border-color: var(--streak-ink);
+  box-shadow: 0 0 4px var(--streak-color), 0 0 12px color-mix(in srgb, var(--streak-color) 50%, transparent);
+}
+.identityFace {
+  --identity-top: clamp(96px, 8vw, 112px);
+  --duel-muted: #c8d2dc;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #122031;
+}
+.art { position: absolute; inset: 0; z-index: -1; }
+.art img { object-position: center 22%; }
+.art::after {
+  content: '';
+  position: absolute;
+  /* As on the podium, start the fade 3rem above the player details. */
+  inset: calc(var(--identity-top) - 3rem) 0 0;
+  background: var(--duel-card-shade);
+}
+.identityBody {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 34px);
+  min-height: 212px;
+  padding: var(--identity-top) clamp(20px, 4vw, 48px) 24px;
+  text-shadow: 0 1px 2px #030914, 0 2px 6px #030914;
+}
+.avatar { --avatar-size: clamp(68px, 10vw, 110px); filter: drop-shadow(0 2px 3px #030914); }
 .nameplate { color: #f7f3e8; min-width: 0; max-width: 65%; overflow-wrap: anywhere; }
 .nameplate h1 { font-weight: 700; font-size: clamp(2.25rem, 5vw, 4.25rem); line-height: 1.06; letter-spacing: -.05em; margin: 6px 0; }
 .tier { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; font-size: .85rem; color: #e4eaf0; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); padding: 16px clamp(16px, 3vw, 40px); background: #101c2a; border-top: 1px solid #34485a; }
-.stats div { padding-left: clamp(12px, 2.5vw, 32px); border-left: 1px solid #34485a; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); padding: 16px clamp(16px, 3vw, 40px); border-top: 1px solid #b8c8d040; }
+.stats div { padding-left: clamp(12px, 2.5vw, 32px); border-left: 1px solid #b8c8d040; }
 .stats div:first-child { padding-left: 0; border: 0; }
-.stats dt { color: #aec0cf; font-size: .8rem; }
+.stats dt { color: var(--duel-muted); font-size: .8rem; }
 .stats dd { color: #f7f3e8; font-size: clamp(1.15rem, 2vw, 1.55rem); font-weight: 650; font-variant-numeric: tabular-nums; }
 .columns { display: grid; grid-template-columns: minmax(195px, 1fr) minmax(0, 3fr); gap: clamp(16px, 3vw, 32px); align-items: start; margin-top: 28px; }
 .roster, .history { background: #111e2d; border: 1px solid #324456; }
@@ -49,7 +81,8 @@
 .empty { color: #afbdcb; padding: 18px; border-top: 1px solid #304253; }
 @media (max-width: 850px) { .columns { grid-template-columns: 1fr; } .roster ul { display: flex; flex-wrap: wrap; border-top: 1px solid #2c3d4f; } .roster li { border: 0; } }
 @media (max-width: 560px) {
-  .back { padding: 16px 0; } .identityBody { min-height: 165px; padding: 32px 16px 22px; gap: 12px; background: linear-gradient(90deg,#122031ed 10%,#122031b8 72%,#12203166); }
+  .back { padding: 16px 0; }
+  .identityBody { min-height: 165px; padding: var(--identity-top) 16px 20px; gap: 12px; }
   .nameplate h1 { font-size: clamp(1.6rem, 7.2vw, 2.25rem); }
   .nameplate { max-width: 76%; } .stats { grid-template-columns: 1fr 1fr; gap: 12px 0; } .stats div:nth-child(3) { border: 0; padding: 0; }
   .columns { margin-top: 18px; } .row { grid-template-columns: 48px minmax(0,1fr); gap: 5px 10px; padding: 12px; }
