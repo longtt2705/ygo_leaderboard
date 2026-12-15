@@ -1,17 +1,41 @@
-import type { CareerSummary, OpponentRecord, Player, SeasonFinish } from '@/types';
+import type { CareerSummary, Match, MatchScoreCounts, OpponentRecord, Player, SeasonFinish } from '@/types';
 import { ladderScore } from './ladder';
+
+type Score = Pick<Match, 'winnerScore' | 'loserScore'>;
+
+// Older matches can store scores in seat order. The winner ID determines
+// the direction, and only completed best-of-three results enter the split.
+function scoreKey(won: boolean, score?: Score): keyof MatchScoreCounts | undefined {
+  if (!score) return;
+  const { winnerScore: a, loserScore: b } = score;
+  if ((a === 2 && b === 0) || (a === 0 && b === 2)) return won ? '2-0' : '0-2';
+  if ((a === 2 && b === 1) || (a === 1 && b === 2)) return won ? '2-1' : '1-2';
+}
+
+function copyScores(scores?: MatchScoreCounts): MatchScoreCounts {
+  return {
+    '2-0': scores?.['2-0'] ?? 0, '2-1': scores?.['2-1'] ?? 0,
+    '1-2': scores?.['1-2'] ?? 0, '0-2': scores?.['0-2'] ?? 0,
+  };
+}
 
 // One row per opponent, keyed by player ID even after a rename. Keep ID order
 // for deterministic ties and identical results when replaying old matches.
-export function addResult(opponents: OpponentRecord[], id: string, name: string, won: boolean): OpponentRecord[] {
+export function addResult(opponents: OpponentRecord[], id: string, name: string, won: boolean, score?: Score): OpponentRecord[] {
   const next = opponents.slice();
   const index = next.findIndex(row => row.id >= id);
   const previous = next[index]?.id === id ? next[index] : undefined;
-  next.splice(index < 0 ? next.length : index, previous ? 1 : 0, {
+  const result: OpponentRecord = {
     id, name,
     wins: (previous?.wins ?? 0) + Number(won),
     losses: (previous?.losses ?? 0) + Number(!won),
-  });
+  };
+  const key = scoreKey(won, score);
+  if (key || previous?.scores) {
+    result.scores = copyScores(previous?.scores);
+    if (key) result.scores[key]++;
+  }
+  next.splice(index < 0 ? next.length : index, previous ? 1 : 0, result);
   return next;
 }
 
@@ -23,20 +47,21 @@ function margin(row: OpponentRecord) {
   return row.wins - row.losses;
 }
 
-// The full counters live on the already-read admin document. Only publish
-// these four fields for each highlight, never spread private document data.
-function highlight(row: OpponentRecord | null) {
-  if (!row) return null;
-  const { id, name, wins, losses } = row;
+// The source rows share a document with private ratings. Select only
+// public fields and keep the three highlights in their original shape.
+function highlight({ id, name, wins, losses }: OpponentRecord): OpponentRecord {
   return { id, name, wins, losses };
 }
 
 export function summarizeCareer(opponents: OpponentRecord[], partial = false): CareerSummary {
+  const matchups = opponents.map(row => ({
+    ...highlight(row), ...(row.scores && { scores: copyScores(row.scores) }),
+  }));
   let wins = 0, losses = 0;
   let mostPlayed: OpponentRecord | null = null;
   let toughest: OpponentRecord | null = null;
   let favourite: OpponentRecord | null = null;
-  for (const row of opponents) {
+  for (const row of matchups) {
     wins += row.wins;
     losses += row.losses;
     if (!mostPlayed || games(row) > games(mostPlayed)) mostPlayed = row;
@@ -45,7 +70,17 @@ export function summarizeCareer(opponents: OpponentRecord[], partial = false): C
     if (margin(row) > 0 && (!favourite || margin(row) > margin(favourite) ||
         (margin(row) === margin(favourite) && games(row) > games(favourite)))) favourite = row;
   }
-  return { wins, losses, mostPlayed: highlight(mostPlayed), toughest: highlight(toughest), favourite: highlight(favourite), partial };
+  return {
+    wins, losses, matchups, partial,
+    mostPlayed: mostPlayed && highlight(mostPlayed),
+    toughest: toughest && highlight(toughest),
+    favourite: favourite && highlight(favourite),
+  };
+}
+
+// Keep the stored order stable for subsequent match writes and tiebreaks.
+export function mostPlayedFirst(matchups: OpponentRecord[]) {
+  return [...matchups].sort((a, b) => games(b) - games(a));
 }
 
 export function summarizeSeason(
@@ -58,13 +93,13 @@ export function summarizeSeason(
 
 export function recordPerformance(
   player: Player, previous: OpponentRecord[] | undefined, opponentId: string, name: string, won: boolean,
-  currentOpponents?: OpponentRecord[],
+  currentOpponents?: OpponentRecord[], score?: Score,
 ) {
   // Don't label a first incremental update on an existing league as all time.
   const partial = player.career?.partial ?? (player.totalMatches > 0 || !!player.lastSeasonRank ||
     !!player.lastSeasonTier || !!player.seasonHistory?.length);
-  const opponents = addResult(previous ?? [], opponentId, name, won);
-  const seasonOpponents = addResult(currentOpponents ?? [], opponentId, name, won);
+  const opponents = addResult(previous ?? [], opponentId, name, won, score);
+  const seasonOpponents = addResult(currentOpponents ?? [], opponentId, name, won, score);
   const seasonStats = summarizeSeason(seasonOpponents, {
     wins: player.wins + Number(won), losses: player.losses + Number(!won),
   });
@@ -128,7 +163,7 @@ export function performanceView(player: Player, players: Player[]) {
   const ids = new Set<string>();
   for (const summary of [player.career, ...standings.rows.map(row => row.headToHead)]) {
     if (!summary) continue;
-    for (const opponent of [summary.mostPlayed, summary.toughest, summary.favourite]) {
+    for (const opponent of summary.matchups ?? [summary.mostPlayed, summary.toughest, summary.favourite]) {
       if (opponent) ids.add(opponent.id);
     }
   }

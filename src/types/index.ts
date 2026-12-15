@@ -52,16 +52,22 @@ export interface PlayerRating {
   lastSeasonPeakElo?: number;
 }
 
+export const MATCH_SCORES = ['2-0', '2-1', '1-2', '0-2'] as const;
+export type MatchScoreCounts = Record<typeof MATCH_SCORES[number], number>;
+
 export interface OpponentRecord {
   id: string;
   name: string;
   wins: number;
   losses: number;
+  scores?: MatchScoreCounts;
 }
 
 export interface CareerSummary {
   wins: number;
   losses: number;
+  // Older profiles only have the three highlights until their next import.
+  matchups?: OpponentRecord[];
   mostPlayed: OpponentRecord | null;
   toughest: OpponentRecord | null;
   favourite: OpponentRecord | null;

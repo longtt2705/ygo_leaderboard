@@ -118,7 +118,7 @@ Deploy the updated Firestore rules **before** releasing the app or importing per
 firebase deploy --only firestore:rules --project "$PROJECT_ID"
 ```
 
-The match transaction keeps all-time and current-season opponent counters in `playerRatings.opponents` and `playerRatings.seasonOpponents`. The public player document contains only the records and three opponent highlights for each period in `career` and `seasonStats`. Season resets save the season number, final standing and head-to-head summary in `seasonHistory` before clearing the current counters, even when the organizer skips the snapshot. The public profile uses the existing roster read. Elo stays private. No additional indexes are required.
+The match transaction keeps all-time and current-season opponent counters in `playerRatings.opponents` and `playerRatings.seasonOpponents`. Each public summary in `career` and `seasonStats` includes three highlights and a `matchups` list containing opponent ID, name, wins, losses and best-of-three score counts. Season resets save the season number, final standing and head-to-head summary in `seasonHistory` before clearing the current counters, even when the organizer skips the snapshot. The profile uses the existing roster read. Elo stays private. No additional indexes are required.
 
 For existing leagues, use the Admin SDK credentials from Step 7. The following read-only preview lists snapshots and counts the proposed updates.
 
@@ -134,7 +134,7 @@ npx tsx scripts/backfill-player-performance.ts --project "$PROJECT_ID" --seasons
 
 Each run reads published players, opponent counters, the current season setting, published matches and the selected snapshots. Only changed fields are written. Running the same command again updates the selected finishes without duplicating results. If a concurrent edit interrupts the import, rerun it. A nonzero `missingRatings` count means a player with recorded matches lacks a private rating document. Repair the missing ratings before retrying that player's career import.
 
-Matches that fall in overlapping archive windows count only toward the all-time total. A match at the exact handoff belongs to the newer season. If the preview reports `unknownSeasonStart`, current-season counters will be left untouched. Set the current season start using the admin stats sync and rerun the import. The profile marks incomplete matchup data and never substitutes all-time opponents for a missing season.
+Matches that fall in overlapping archive windows count only toward the all-time total. A match at the exact handoff belongs to the newer season. A partial replay preserves a complete archived summary with matching totals. If the preview reports `unknownSeasonStart`, the import leaves private season counters untouched. It can still fill a missing public matchup list when saved counters exactly reproduce the current record and any existing highlights. Otherwise verify the season start before rebuilding. The profile marks incomplete matchup data and never substitutes all-time opponents for a missing season.
 
 The import counts ranked matches and legacy results with no match type. Manual win/loss edits do not create head-to-head results. Rerun the import after editing or importing historical matches outside the ranked match form. Until the import, older profiles can show a partial record. When only the previous rank survives, its unknown stats stay blank.
 

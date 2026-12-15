@@ -1,9 +1,9 @@
 import Link from 'next/link';
 import { ArrowDown, ArrowRight, ArrowUp, Repeat2, Shield, Swords, Target, Trophy } from 'lucide-react';
 import { DuelistAvatar, MatchRecord, TierMark } from '@/components/DuelistIdentity';
-import type { PerformanceView } from '@/lib/playerPerformance';
+import { mostPlayedFirst, type PerformanceView } from '@/lib/playerPerformance';
 import { formatWinRate, PLACEMENT_MATCHES } from '@/lib/utils';
-import type { OpponentRecord } from '@/types';
+import { MATCH_SCORES, type OpponentRecord } from '@/types';
 import styles from './profile.module.css';
 
 function RankChange({ value }: { value: number | null }) {
@@ -22,13 +22,34 @@ const categories = {
   favourite: { label: 'Favourite prey', Icon: Target, empty: 'No winning records' },
 };
 
+type Opponents = Map<string, PerformanceView['opponents'][number]>;
+
+function OpponentName({ record, players, matches }: { record: OpponentRecord; players: Opponents; matches?: number }) {
+  const player = players.get(record.id);
+  const identity = <>
+    <DuelistAvatar player={player ?? { name: record.name, avatar: '' }} className={styles.rivalAvatar} />
+    <span>{player?.name ?? record.name}
+      {matches !== undefined && <small>{matches} {matches === 1 ? 'match' : 'matches'}</small>}
+    </span>
+  </>;
+  return player ? (
+    <Link href={`/player/${player.id}`} prefetch={false} className={styles.opponent}>{identity}</Link>
+  ) : <span className={styles.opponent}>{identity}</span>;
+}
+
+function WinBar({ record }: { record: OpponentRecord }) {
+  const total = record.wins + record.losses;
+  return <span aria-hidden className={styles.track}>
+    <span style={{ width: `${total ? 100 * record.wins / total : 0}%` }} />
+  </span>;
+}
+
 function Rival({ category, record, players }: {
   category: keyof typeof categories;
   record: OpponentRecord | null;
-  players: PerformanceView['opponents'];
+  players: Opponents;
 }) {
   const { label, Icon, empty } = categories[category];
-  const opponent = record && players.find(player => player.id === record.id);
   const total = record ? record.wins + record.losses : 0;
   const margin = record && Math.abs(record.wins - record.losses);
   return (
@@ -41,17 +62,58 @@ function Rival({ category, record, players }: {
         </div>
       </div>
       {record ? <>
-        {opponent ? <Link href={`/player/${opponent.id}`} prefetch={false} className={styles.opponent}>
-          <DuelistAvatar player={opponent} className={styles.rivalAvatar} />{opponent.name}
-        </Link> : <span className={styles.opponent}>{record.name}</span>}
+        <OpponentName record={record} players={players} />
         <div className={styles.balance}>
           <MatchRecord player={record} />
           <strong>{formatWinRate(record.wins, record.losses)}</strong>
-          <span aria-hidden className={styles.track}><span style={{ width: `${100 * record.wins / total}%` }} /></span>
+          <WinBar record={record} />
         </div>
       </> : <span className={styles.noRival}>{empty}</span>}
     </li>
   );
+}
+
+function Matchups({ records, players, period }: {
+  records: OpponentRecord[];
+  players: Opponents;
+  period: string;
+}) {
+  const incomplete = records.some(row =>
+    MATCH_SCORES.reduce((sum, key) => sum + (row.scores?.[key] ?? 0), 0) !== row.wins + row.losses);
+  return <>
+    <table className={styles.matchups}>
+      <caption className="sr-only">All opponents for {period}, most played first. Scores are from this player’s perspective.</caption>
+      <thead><tr>
+        <th scope="col">All opponents <span>({records.length})</span></th>
+        <th scope="col">Matches</th>
+        <th scope="col">Record</th>
+        {MATCH_SCORES.map(score => <th scope="col" className={styles.score} key={score}
+          data-win={score.startsWith('2')}>{score.replace('-', '–')}</th>)}
+        <th scope="col">Win rate</th>
+      </tr></thead>
+      <tbody>{mostPlayedFirst(records).map(record => {
+        const matches = record.wins + record.losses;
+        return <tr key={record.id}>
+          <th scope="row">
+            <OpponentName record={record} players={players} matches={matches} />
+          </th>
+          <td>{matches}</td>
+          <td><MatchRecord player={record} /></td>
+          {MATCH_SCORES.map(score => {
+            const count = record.scores?.[score] ?? 0;
+            return <td className={styles.score} key={score} data-win={score.startsWith('2')} data-zero={!count}>
+              <span>{score.replace('-', '–')}</span>{count}
+            </td>;
+          })}
+          <td><div className={styles.rate}>
+            <WinBar record={record} />
+            <strong>{formatWinRate(record.wins, record.losses)}</strong>
+          </div></td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {incomplete && <p className={styles.scoreNote}>Score counts cover completed best-of-three matches. The record includes all ranked results.</p>}
+  </>;
 }
 
 type Season = PerformanceView['rows'][number];
@@ -101,7 +163,8 @@ export function Performance({ data, season, onSelectSeason }: {
   season?: Season;
   onSelectSeason(id: string): void;
 }) {
-  const { rows, career, opponents } = data;
+  const { rows, career } = data;
+  const opponents = new Map(data.opponents.map(player => [player.id, player]));
   const highlights = season ? season.headToHead : career;
   const noGames = !rows[0].wins && !rows[0].losses;
   if (noGames && !career?.mostPlayed && rows.length === 1) {
@@ -136,6 +199,9 @@ export function Performance({ data, season, onSelectSeason }: {
           <Rival category="toughest" record={highlights.toughest} players={opponents} />
           <Rival category="favourite" record={highlights.favourite} players={opponents} />
         </ul>
+        {!!highlights.matchups?.length && (
+          <Matchups records={highlights.matchups} players={opponents} period={season?.name ?? 'All time'} />
+        )}
       </> : <p className={styles.empty}>{season?.id === 'live' && noGames
         ? 'No ranked matches this season yet.'
         : 'Head-to-head records aren’t available for this period.'}</p>}

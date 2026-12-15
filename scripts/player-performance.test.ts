@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { addResult, performanceView, recordPerformance, seasonStandings, summarizeCareer } from '../src/lib/playerPerformance';
+import { addResult, mostPlayedFirst, performanceView, recordPerformance, seasonStandings, summarizeCareer } from '../src/lib/playerPerformance';
 import { PlayerTier as Tier, type Player } from '../src/types';
 
 function season(id: string, rank: number, lp = 10) {
@@ -51,6 +51,26 @@ test('uses the previous rank when that is all that survives, without inventing L
   assert.equal(unranked.firstRank, undefined);
 });
 
+test('lists every matchup by volume, including tied and retired opponents, without changing the stored order', () => {
+  const records = [
+    { id: 'a', name: 'Old name', wins: 2, losses: 2, elo: 1500 },
+    { id: 'b', name: 'Binh', wins: 1, losses: 6 },
+    { id: 'c', name: 'Cam', wins: 5, losses: 2 },
+    { id: 'd', name: 'Former player', wins: 1, losses: 0 },
+  ];
+  const summary = summarizeCareer(records);
+  const view = performanceView({ ...player, seasonStats: summary }, [{ ...player, id: 'a', name: 'An' }]);
+  const rows = view.rows[0].headToHead!.matchups!;
+  assert.deepEqual(mostPlayedFirst(rows).map(row => row.id), ['b', 'c', 'a', 'd']);
+  assert.deepEqual(rows.map(row => row.id), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(view.opponents.map(row => row.name), ['An']);
+  assert.equal(rows[3].name, 'Former player');
+  assert.doesNotMatch(JSON.stringify(view), /"elo"/i);
+  const legacy = { ...summary, matchups: undefined };
+  assert.deepEqual(performanceView({ ...player, career: legacy }, [{ ...player, id: 'b' }])
+    .opponents.map(row => row.id), ['b']);
+});
+
 test('separates volume from winning and losing margins, preferring more games for tied margins', () => {
   const records = [
     { id: 'a', name: 'A', wins: 10, losses: 10 },
@@ -80,4 +100,23 @@ test('renames keep the same opponent record and incomplete histories stay marked
   assert.equal(summarizeCareer(tied).mostPlayed?.id, 'a');
   const newcomer = { ...player, totalMatches: 0, lastSeasonRank: 0 };
   assert.equal(recordPerformance(newcomer, undefined, 'b', 'Ben', true).career.partial, false);
+});
+
+test('counts each best-of-three score from the profile perspective, independent of legacy score order', () => {
+  const first = addResult([], 'b', 'Ben', true, { winnerScore: 0, loserScore: 2 });
+  let rows = first;
+  for (const [won, winnerScore, loserScore] of [
+    [true, 2, 0], [true, 2, 1], [false, 1, 2], [false, 2, 0], [false, 2, 0], [false, 0, 2],
+    [true, 1, 0], [false, 2, 2], [false, 3, 0],
+  ] as const) {
+    rows = addResult(rows, 'b', 'Ben', won, { winnerScore, loserScore });
+  }
+  const scores = { '2-0': 2, '2-1': 1, '1-2': 1, '0-2': 3 };
+  assert.deepEqual(rows[0], { id: 'b', name: 'Ben', wins: 4, losses: 6, scores });
+  assert.equal(first[0].scores?.['2-0'], 1);
+  const privateScores = { ...scores, elo: 1700 };
+  const summary = summarizeCareer([{ ...rows[0], scores: privateScores }]);
+  assert.deepEqual(summary.matchups, rows);
+  assert.doesNotMatch(JSON.stringify(summary), /"elo"/i);
+  assert.equal(summary.mostPlayed?.scores, undefined);
 });

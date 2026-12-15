@@ -80,7 +80,7 @@ npm start
 - View deck archetype preferences and performance
 - Open **Performance** beside **Recent matches** to compare seasons and head-to-head records
 
-Performance opens on **Current season**. Choose a numbered season to see its record, rank change, tier and head-to-head results. Choose **All time** to compare seasons and view career totals. Switching periods uses the saved summaries without querying Firestore.
+Performance opens on **Current season**. Choose a numbered season to see its record, rank change, tier and head-to-head results. Choose **All time** to compare seasons and view career totals. **All opponents** lists everyone the player faced in that period, most played first, with match counts, wins, losses and win rates. The 2–0, 2–1, 1–2 and 0–2 columns count results from the profile player’s perspective. Other scores count toward the record only. Switching periods uses the saved summaries without querying Firestore.
 
 Each rank change compares a season's final or live rank with the previous ranked season. All-time movement runs from the earliest saved rank to the latest. Placements are skipped. The peak season is the best rank, with ties going to the higher ladder position and then the more recent season.
 

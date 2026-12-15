@@ -13,6 +13,22 @@ function dateMillis(value: unknown) {
 
 type Records = Map<string, OpponentRecord[]>;
 
+// Without a season boundary, match dates cannot reconstruct the live record.
+// Only expand an earlier summary if the saved counters reproduce it exactly.
+function savedSeasonStats(playerId: string, player: Player, rows: unknown) {
+  if (player.seasonStats?.matchups || !Array.isArray(rows) || !rows.length) return;
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row.id !== 'string' || !row.id || row.id === playerId || ids.has(row.id) ||
+        typeof row.name !== 'string' || ![row.wins, row.losses].every(n => Number.isSafeInteger(n) && n >= 0) ||
+        !(row.wins || row.losses)) return;
+    ids.add(row.id);
+  }
+  const summary = summarizeSeason([...rows].sort((a, b) => a.id < b.id ? -1 : 1), player);
+  if (summary.partial) return;
+  if (!player.seasonStats || isDeepStrictEqual({ ...player.seasonStats, matchups: summary.matchups }, summary)) return summary;
+}
+
 // A snapshot can also be a mid-season backup. Only import explicit season finishes.
 async function selectedSeasons(db: Firestore, ids: string[]) {
   const archives = [];
@@ -65,7 +81,8 @@ export async function backfillPlayerPerformance(db: Firestore, apply = false, se
     !roster.docs.some(row => row.get('lastSeasonRank') != null || row.get('lastSeasonTier') || row.get('seasonHistory')?.length);
   const current: Records | undefined = firstSeason || Number.isFinite(start) ? new Map() : undefined;
   const matches = await db.collection('matches').where('ladderVersion', '==', 1)
-    .select('matchType', 'player1Id', 'player2Id', 'player1Name', 'player2Name', 'winnerId', 'date', 'createdAt').get();
+    .select('matchType', 'player1Id', 'player2Id', 'player1Name', 'player2Name', 'winnerId',
+      'winnerScore', 'loserScore', 'date', 'createdAt').get();
   const records: Records = new Map();
   // For retired opponents, keep their most recently recorded name.
   const rows = matches.docs.map(doc => {
@@ -91,7 +108,8 @@ export async function backfillPlayerPerformance(db: Firestore, apply = false, se
       const name = names.get(opponent) || fallback;
       for (const bucket of [records, season]) {
         if (bucket) bucket.set(id, addResult(bucket.get(id) ?? [], opponent,
-          typeof name === 'string' && name ? name : 'Unknown duelist', winnerId === id));
+          typeof name === 'string' && name ? name : 'Unknown duelist', winnerId === id,
+          { winnerScore: match.winnerScore, loserScore: match.loserScore }));
       }
     }
   }
@@ -111,6 +129,10 @@ export async function backfillPlayerPerformance(db: Firestore, apply = false, se
       finish.headToHead = summarizeSeason(archive.records.get(doc.id) ?? [], finish, archive.ambiguous.has(doc.id));
       const index = merged.findIndex(saved => saved.id === finish.id);
       if (index >= 0) {
+        // A rollover can have complete counters even when legacy dates are missing.
+        const saved = merged[index].headToHead;
+        if (finish.headToHead.partial && saved && !saved.partial &&
+            saved.wins === finish.wins && saved.losses === finish.losses) finish.headToHead = saved;
         merged[index] = finish;
         insertAt = index + 1;
       } else merged.splice(insertAt++, 0, finish);
@@ -144,6 +166,9 @@ export async function backfillPlayerPerformance(db: Firestore, apply = false, se
         if (!isDeepStrictEqual(rating?.get('seasonOpponents') ?? [], seasonOpponents)) {
           ratingUpdates.seasonOpponents = seasonOpponents;
         }
+      } else {
+        const saved = savedSeasonStats(doc.id, player, rating?.get('seasonOpponents'));
+        if (saved) updates.seasonStats = saved;
       }
     }
     const updatePlayer = Object.keys(updates).length > 0;

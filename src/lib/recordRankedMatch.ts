@@ -93,9 +93,9 @@ export async function recordRankedMatch(matchId: string, input: RankedMatchInput
       bountyBonus: points.bountyBonus ?? 0,
     };
     const winnerStats = recordPerformance(winner, winnerDoc.get('opponents'), loserId, loser.name, true,
-      winnerDoc.get('seasonOpponents'));
+      winnerDoc.get('seasonOpponents'), input);
     const loserStats = recordPerformance(loser, loserDoc.get('opponents'), winnerId, winner.name, false,
-      loserDoc.get('seasonOpponents'));
+      loserDoc.get('seasonOpponents'), input);
     transaction.set(matchRef, { ...match, date: serverTimestamp(), createdAt: serverTimestamp() });
     transaction.set(doc(db, 'matchRatings', matchId), matchRating);
     transaction.set(winnerDoc.ref, {

@@ -109,11 +109,12 @@
 .overview .peak :is(dt, dd) { color: var(--duel-gold); }
 .seasonTier dd { text-transform: capitalize; }
 .performance h2 small { margin-left: auto; color: var(--duel-muted); font-weight: 500; font-size: .82rem; letter-spacing: normal; }
-.seasons { width: 100%; font-size: .93rem; text-align: right; }
-.seasons th, .seasons td { border-block: 1px solid #304253; padding: 10px 18px; font-weight: 550; }
-.seasons th:first-child { text-align: left; width: 50%; }
-.seasons thead th { color: var(--duel-muted); font-size: .76rem; white-space: nowrap; background: #0e1927; }
-.seasons td { white-space: nowrap; }
+.performance table { width: 100%; font-size: .93rem; text-align: right; }
+.performance :is(th, td) { border-block: 1px solid #304253; padding: 10px 18px; font-weight: 550; }
+.performance th:first-child { text-align: left; }
+.performance thead th { color: var(--duel-muted); font-size: .76rem; white-space: nowrap; background: #0e1927; }
+.performance td { white-space: nowrap; }
+.seasons th:first-child { width: 50%; }
 .season { display: grid; grid-template-columns: minmax(0,1fr) 54%; align-items: center; gap: 3px 12px; overflow-wrap: anywhere; }
 .season button { width: fit-content; color: #bfe9ef; text-align: left; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: #49657a; }
 .season button:hover { color: var(--duel-cyan); text-decoration-color: currentColor; }
@@ -145,8 +146,40 @@
 a.opponent:hover { text-decoration: underline; text-underline-offset: 3px; }
 .rivalAvatar { --avatar-size: 38px; }
 .balance { display: grid; grid-template-columns: 1fr auto; font-size: .88rem; gap: 6px; font-weight: 550; }
-.track { grid-column: 1/-1; height: 4px; background: #d27d83; }
+.balance .track { grid-column: 1/-1; }
+.track { height: 4px; background: #d27d83; }
 .track span { display: block; height: 100%; background: #68d4b3; }
+.matchups :is(th, td) { padding-inline: clamp(5px, 1.25cqi, 14px); }
+.matchups th:first-child { width: 30%; padding-left: 18px; }
+.matchups :is(th, td):last-child { padding-right: 18px; }
+.matchups .score { text-align: center; width: 7%; }
+.matchups th.score[data-win=true], .score[data-win=true] span { color: #93e3c5; }
+.matchups th.score[data-win=false], .score[data-win=false] span { color: #f3aaa8; }
+.score[data-zero=true] { color: #9aaec2; font-weight: 400; }
+.score span { display: none; }
+.scoreNote { color: var(--duel-muted); padding: 12px 18px; border-top: 1px solid #304253; font-size: .8rem; }
+.matchups tbody tr:hover, .matchups tbody tr:focus-within { background: #17293b; }
+.matchups tbody tr:last-child > * { border-bottom: 0; }
+.matchups .rivalAvatar { --avatar-size: 32px; }
+.matchups small { display: none; color: var(--duel-muted); font-weight: 450; font-size: .73rem; }
+.rate { display: grid; grid-template-columns: minmax(48px, 1fr) 4ch; align-items: center; gap: 12px; }
+.rate strong { font-weight: 650; }
+@container (max-width: 640px) {
+  .matchups tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 10px 6px; border-top: 1px solid #304253; }
+  .matchups thead tr { background: #0e1927; }
+  .matchups :is(th, td) { padding: 0 6px; border: 0; font-size: .81rem; align-self: center; }
+  .matchups th:first-child { grid-column: span 2; width: auto; padding-left: 4px; white-space: normal; }
+  .matchups :is(th, td):nth-child(2), .matchups thead .score { display: none; }
+  .matchups :is(th, td):last-child { grid-area: 1 / 4; padding-right: 6px; }
+  .matchups td.score { display: flex; justify-content: center; gap: 8px; align-items: baseline; width: auto; margin-top: 8px; }
+  .matchups .score + .score { border-left: 1px solid #304253; }
+  .score span { display: inline; font-size: .74rem; }
+  .matchups td :global(.duel-record) { white-space: normal; }
+  .matchups .rivalAvatar { --avatar-size: 26px; }
+  .matchups small { display: block; }
+  .rate { display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 4px; }
+  .rate .track { width: 100%; min-width: 40px; }
+}
 @media (max-width: 850px) { .columns { grid-template-columns: 1fr; } .roster ul { display: flex; flex-wrap: wrap; border-top: 1px solid #2c3d4f; } .roster li { border: 0; } }
 @media (max-width: 660px) {
   .tabs { width: 100%; }
@@ -159,7 +192,7 @@ a.opponent:hover { text-decoration: underline; text-underline-offset: 3px; }
   .overview dd { font-size: 1rem; gap: 0 4px; }
   .overview > div:nth-child(3) { display: flex; align-items: baseline; gap: 12px; }
   .overview > div:nth-child(3) dt { flex: none; }
-  .seasons { font-size: .82rem; }
+  .performance .seasons { font-size: .82rem; }
   .seasons th, .seasons td { padding: 10px 7px; }
   .seasons th:first-child { width: auto; padding-left: 12px; }
   .seasons :is(th, td):last-child { padding-right: 12px; }

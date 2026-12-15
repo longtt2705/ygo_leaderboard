@@ -61,8 +61,9 @@ service cloud.firestore {
     }
     function validSummary(stats) {
       return stats == null || (stats is map && stats.keys().hasOnly([
-          'wins', 'losses', 'mostPlayed', 'toughest', 'favourite', 'partial'
+          'wins', 'losses', 'mostPlayed', 'toughest', 'favourite', 'partial', 'matchups'
         ]) && stats.wins is int && stats.losses is int && stats.partial is bool &&
+        stats.get('matchups', []) is list &&
         validOpponent(stats.mostPlayed) && validOpponent(stats.toughest) && validOpponent(stats.favourite));
     }
     function validFinish(row) {
