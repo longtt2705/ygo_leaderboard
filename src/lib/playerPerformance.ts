@@ -5,7 +5,7 @@ type Score = Pick<Match, 'winnerScore' | 'loserScore'>;
 
 // Older matches can store scores in seat order. The winner ID determines
 // the direction, and only completed best-of-three results enter the split.
-function scoreKey(won: boolean, score?: Score): keyof MatchScoreCounts | undefined {
+export function scoreKey(won: boolean, score?: Partial<Score>): keyof MatchScoreCounts | undefined {
   if (!score) return;
   const { winnerScore: a, loserScore: b } = score;
   if ((a === 2 && b === 0) || (a === 0 && b === 2)) return won ? '2-0' : '0-2';

@@ -77,8 +77,10 @@ npm start
 - Click on any player name or avatar to view their detailed profile
 - See comprehensive match history with win/loss records
 - See base LP, each earned bonus, loss protection and tier changes in recorded matches
-- View deck archetype preferences and performance
+- Open **Decks** to compare ranked match counts, records and win rates for every deck the player has used
 - Open **Performance** beside **Recent matches** to compare seasons and head-to-head records
+
+**Decks** opens on **All time**. Choose **Current season** when the league has a saved start date. Sort by **Ranked matches** or **Win rate**, then expand a deck to see score counts and records against opposing decks. The tab uses the deck names saved with each result, including decks that have left the roster. It counts matches without a recorded deck separately. Results load on first opening the tab and cover the player's full published ranked history, including legacy results without a match type.
 
 Performance opens on **Current season**. Choose a numbered season to see its record, rank change, tier and head-to-head results. Choose **All time** to compare seasons and view career totals. **All opponents** lists everyone the player faced in that period, most played first, with match counts, wins, losses and win rates. The 2–0, 2–1, 1–2 and 0–2 columns count results from the profile player’s perspective. Other scores count toward the record only. Switching periods uses the saved summaries without querying Firestore.
 

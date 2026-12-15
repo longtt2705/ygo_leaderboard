@@ -2,6 +2,11 @@ import type { PlayerDeck } from '@/types';
 
 type PlayerDeckSource = { decks?: PlayerDeck[]; mainDeck?: string };
 
+export function recordedDeckName(value?: string) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name && name.toLowerCase() !== 'unknown' ? name : undefined;
+}
+
 export function getPlayerDecks({ decks = [], mainDeck }: PlayerDeckSource): PlayerDeck[] {
   const byName = new Map<string, PlayerDeck>();
   for (const deck of decks ?? []) {

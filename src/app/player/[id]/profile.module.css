@@ -58,9 +58,10 @@
 .deckIcon { color: #9eb4c5; }
 .deckName { overflow-wrap: anywhere; }
 .deckName small { display: block; margin-top: 2px; font-size: .72rem; color: #eac77a; }
-.history { min-width: 0; }
+.history { min-width: 0; container-type: inline-size; }
 .historyHead { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .historyHead .period { margin: 9px 18px; }
+span.period { font-size: .83rem; color: var(--duel-muted); }
 .tabs { display: flex; }
 .tabs button {
   display: inline-flex;
@@ -73,6 +74,10 @@
   color: var(--duel-muted);
 }
 .tabs button:hover { background: #1a2b3c; }
+@container (min-width: 540px) and (max-width: 680px) {
+  .tabs button { padding-inline: 10px; font-size: .88rem; gap: 5px; }
+  .historyHead .period { margin-inline: 8px; }
+}
 .tabs button[data-state=active] { box-shadow: inset 0 -2px var(--duel-cyan); color: var(--duel-text); }
 .tabs button[data-state=active] svg { color: var(--duel-cyan); }
 .history .tabs button:focus-visible, .history > [role=tabpanel]:focus-visible { outline: 2px solid var(--duel-cyan); outline-offset: -3px; }
@@ -164,6 +169,65 @@ a.opponent:hover { text-decoration: underline; text-underline-offset: 3px; }
 .matchups small { display: none; color: var(--duel-muted); font-weight: 450; font-size: .73rem; }
 .rate { display: grid; grid-template-columns: minmax(48px, 1fr) 4ch; align-items: center; gap: 12px; }
 .rate strong { font-weight: 650; }
+.deckTable :is(th, td) { padding: 12px clamp(8px, 1.8cqi, 18px); }
+.deckTable th:first-child { width: 40%; overflow-wrap: anywhere; }
+.deckTable th:last-child { width: 29%; }
+.deckTable thead th { padding-block: 5px; }
+.deckTable thead button { display: inline-flex; gap: 5px; align-items: center; padding-block: 7px; }
+.deckTable thead :is(button:hover, [aria-sort]) { color: var(--duel-cyan); }
+.deckTable small { display: none; font-size: .73rem; font-weight: 450; color: var(--duel-muted); }
+.deckRow { position: relative; }
+.deckRow:is(:hover, :focus-within, [data-open=true]) { background: #17293b; }
+.deckRow button { display: flex; gap: 10px; align-items: center; text-align: left; font-weight: 650; max-width: 100%; }
+.deckRow button::after { content: ''; position: absolute; inset: 0; }
+.deckRow button svg { flex: none; color: var(--duel-muted); }
+.deckRow[data-open=true] button > svg { transform: rotate(90deg); color: var(--duel-cyan); }
+.deckArt {
+  display: grid;
+  position: relative;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+  background: #233449;
+  border: 1px solid #526374;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.deckTable tbody:last-child tr:last-child > * { border-bottom: 0; }
+.deckScores td, .opposing :is(th, td) { background: #0e1927; font-size: .82rem; padding-block: 9px; }
+.deckScores dl { display: flex; justify-content: space-evenly; align-items: baseline; text-align: center; }
+.deckScores dl > div { flex: 1; display: flex; gap: 12px; justify-content: center; align-items: baseline; }
+.deckScores dl > div + div { border-left: 1px solid #304253; }
+.deckScores dt { font-size: .76rem; color: var(--duel-muted); }
+.deckScores dt[data-win=true] { color: #93e3c5; }
+.deckScores dt[data-win=false] { color: #f3aaa8; }
+.deckScores dd { font-size: .92rem; font-weight: 650; }
+.opposing th:first-child { padding-left: 42px; }
+.opposing th span { color: var(--duel-muted); margin-right: 5px; }
+.opposing td[colspan] { text-align: left; color: var(--duel-muted); white-space: normal; }
+@container (max-width: 640px) {
+  .deckTable :is(th, td) { padding-inline: 8px; font-size: .82rem; }
+  .deckTable th:first-child { width: auto; }
+  .deckTable th:last-child { width: 22%; }
+  .deckRow button { gap: 6px; }
+  .deckArt { width: 34px; height: 36px; }
+  .opposing th:first-child { padding-left: 30px; }
+}
+@container (max-width: 500px) {
+  /* Match counts move below each deck. Keep both sort buttons in the header. */
+  .deckTable thead th:first-child, .deckTable tbody td:nth-child(2) { display: none; }
+  .deckTable thead th:nth-child(2) { text-align: left; }
+  .deckTable small { display: block; }
+  .deckScores dl > div { display: block; }
+  .deckTable thead button { gap: 2px; }
+}
+@container (max-width: 370px) {
+  .deckTable :is(th, td) { padding-inline: 5px; }
+}
+@container (max-width: 330px) {
+  .deckArt { display: none; }
+}
 @container (max-width: 640px) {
   .matchups tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 10px 6px; border-top: 1px solid #304253; }
   .matchups thead tr { background: #0e1927; }
@@ -185,7 +249,7 @@ a.opponent:hover { text-decoration: underline; text-underline-offset: 3px; }
   .tabs { width: 100%; }
   .historyHead .period { margin: 10px 12px; flex: 1; }
   .historyHead .period select { max-width: none; width: 100%; }
-  .tabs button { flex: 1; padding: 14px 4px; font-size: .9rem; gap: 6px; }
+  .tabs button { flex: 1 0 auto; padding: 14px 4px; font-size: .9rem; gap: 6px; }
   .overview { flex-wrap: wrap; padding: 15px 12px; gap: 12px 6px; }
   .overview > div { flex: 1 0 45%; }
   .overview dt, .overview small { font-size: .78rem; }
@@ -216,6 +280,7 @@ a.opponent:hover { text-decoration: underline; text-underline-offset: 3px; }
   .form { padding-inline: 12px; }
 }
 @media (max-width: 460px) {
+  .tabs svg { display: none; }
   .seasons :is(th, td):last-child { display: none; }
   .seasons :is(th, td):nth-child(3) { padding-right: 12px; }
   .mobileRate { display: block; color: var(--duel-muted); font-weight: 450; font-size: .75rem; }
@@ -224,7 +289,6 @@ a.opponent:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 @media (max-width: 370px) {
   .tabs button { font-size: .82rem; }
-  .tabs svg { display: none; }
   .seasons th, .seasons td { padding-inline: 4px; }
   .identityBody .avatar { --avatar-size: 54px; }
   .tier :global(.duel-tier) { --crest-width: 26px; font-size: .72rem; padding-right: 7px; }

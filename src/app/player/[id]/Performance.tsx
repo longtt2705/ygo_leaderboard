@@ -37,7 +37,7 @@ function OpponentName({ record, players, matches }: { record: OpponentRecord; pl
   ) : <span className={styles.opponent}>{identity}</span>;
 }
 
-function WinBar({ record }: { record: OpponentRecord }) {
+export function WinBar({ record }: { record: Pick<OpponentRecord, 'wins' | 'losses'> }) {
   const total = record.wins + record.losses;
   return <span aria-hidden className={styles.track}>
     <span style={{ width: `${total ? 100 * record.wins / total : 0}%` }} />

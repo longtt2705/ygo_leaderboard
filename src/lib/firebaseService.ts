@@ -30,6 +30,7 @@ import { auth, db } from './firebase';
 import { PLACEMENT_MATCHES, rankPlayers } from './utils';
 import { fromElo, nextDecayAt, effectiveLadder } from './ladder';
 import { getPlayerDecks, getPrimaryDeck } from './decks';
+import { summarizeDecks } from './deckPerformance';
 import { completedSeasons, seasonFinish } from './playerPerformance';
 import {
   Player, Match, PlayerTier, Local, DeckArchetype, Snapshot, SeasonConfig, PlayerRating, MatchType,
@@ -179,12 +180,32 @@ function legacyDates(source: Query) {
   ), orderBy('date', 'desc'));
 }
 
+function playerHistory(playerId: string) {
+  return query(publicMatches, or(
+    where('player1Id', '==', playerId), where('player2Id', '==', playerId),
+  ));
+}
+
+export async function getPlayerDeckPerformance(playerId: string) {
+  // Keep undated imports in the all-time totals. Only apply the season filter
+  // when the league has recorded a start, comparing legacy dates by instant.
+  const [history, season] = await Promise.all([
+    getDocsFromServer(playerHistory(playerId)), getDocFromServer(seasonRef),
+  ]);
+  const start = storedDate(season.data()?.startedAt).getTime();
+  const matches = history.docs.map(readMatch);
+  return {
+    allTime: summarizeDecks(playerId, matches),
+    current: Number.isFinite(start)
+      ? summarizeDecks(playerId, matches.filter(match => match.date.getTime() >= start))
+      : null,
+  };
+}
+
 export async function getPlayerMatches(playerId: string, limitCount: number = 10): Promise<Match[]> {
   try {
     if (limitCount <= 0) return [];
-    const history = query(publicMatches, or(
-      where('player1Id', '==', playerId), where('player2Id', '==', playerId),
-    ));
+    const history = playerHistory(playerId);
     const dated = query(history, where('date', '>=', firstTimestamp), orderBy('date', 'desc'));
     // Aggregations can be unavailable while limited document queries still work.
     // Never fall back to downloading the whole history on a quota error.

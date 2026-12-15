@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { unstable_cache } from 'next/cache';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, Layers3, Swords } from 'lucide-react';
 import { StandingsNotice } from '@/components/StandingsNotice';
@@ -9,8 +10,9 @@ import { performanceView } from '@/lib/playerPerformance';
 import { PlayerArtwork } from '@/components/PlayerArtwork';
 import { DuelistAvatar, getStreakEffect, MatchRecord, PlayerLocals, Streak, TierMark } from '@/components/DuelistIdentity';
 import { StreakBorder } from '@/components/StreakBorder';
-import { getPlayerDecks } from '@/lib/decks';
-import { getAllPlayers, getPlayerMatches, getAllLocals, getAllDeckArchetypes } from '@/lib/firebaseService';
+import { getPlayerDecks, recordedDeckName } from '@/lib/decks';
+import { getSharedArtwork } from '@/lib/deckArtwork';
+import { getAllPlayers, getPlayerMatches, getAllLocals, getAllDeckArchetypes, getPlayerDeckPerformance } from '@/lib/firebaseService';
 import { getRankedTier } from '@/lib/utils';
 import { matchHistoryPoints } from '@/lib/matchHistoryPoints';
 import type { Match } from '@/types';
@@ -21,7 +23,7 @@ export const dynamic = 'force-dynamic';
 const matchDate = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' });
 
 function deckLabel(name?: string) {
-  return name?.trim() && name.trim().toLowerCase() !== 'unknown' ? name.trim() : 'Deck not recorded';
+  return recordedDeckName(name) ?? 'Deck not recorded';
 }
 
 function DuelRow({ match, playerId }: { match: Match; playerId: string }) {
@@ -78,6 +80,18 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
   const effect = getStreakEffect(player.streak);
   const matches = history ?? [];
   const decks = getPlayerDecks(player).sort((a, b) => Number(b.isMain) - Number(a.isMain));
+  const deckArtwork = Object.fromEntries(archetypes.flatMap(deck => {
+    const url = getSharedArtwork(deck.imageUrl) ?? getSharedArtwork(deck.bossMonsterImageUrl);
+    return url ? [[deck.name.trim().toLowerCase(), url]] : [];
+  }));
+  // Keep profile loads bounded. Open the full player history only on demand,
+  // and bypass the cached summary when a match or season reset changes the record.
+  const deckRevision = [matches[0]?.id, player.wins, player.losses, player.seasonHistory?.length].join('/');
+  async function loadDecks() {
+    'use server';
+    return unstable_cache(() => getPlayerDeckPerformance(id),
+      ['player-decks-v1', id, deckRevision], { revalidate: 300 })();
+  }
   const localMap = Object.fromEntries(locals.map(local => [local.id, local.name]));
   const stats = [
     ['Streak', <Streak key="streak" player={player} />],
@@ -126,6 +140,7 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
               <DuelRow key={match.id} match={match} playerId={id} />)}</ol>
               : <p className={styles.empty}>{history ? 'No matches recorded yet.' : 'Match history is temporarily unavailable. Reload to try again.'}</p>}
             performance={performanceView(player, players)}
+            deckArtwork={deckArtwork} deckRevision={deckRevision} loadDecksAction={preview ? undefined : loadDecks}
           />
         </div>
       </div>
