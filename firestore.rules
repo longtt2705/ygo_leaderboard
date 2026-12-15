@@ -55,12 +55,39 @@ service cloud.firestore {
         (!('focus' in settings) || validFocus(settings.focus)) &&
         (!('variants' in settings) || validVariants(settings.variants)));
     }
+    function validOpponent(row) {
+      return row == null || (row is map && row.keys().hasOnly(['id', 'name', 'wins', 'losses']) &&
+        row.id is string && row.name is string && row.wins is int && row.losses is int);
+    }
+    function validSummary(stats) {
+      return stats == null || (stats is map && stats.keys().hasOnly([
+          'wins', 'losses', 'mostPlayed', 'toughest', 'favourite', 'partial'
+        ]) && stats.wins is int && stats.losses is int && stats.partial is bool &&
+        validOpponent(stats.mostPlayed) && validOpponent(stats.toughest) && validOpponent(stats.favourite));
+    }
+    function validFinish(row) {
+      return row is map && row.keys().hasOnly(['id', 'name', 'rank', 'tier', 'lp', 'wins', 'losses', 'number', 'headToHead']) &&
+        row.get('number', 1) is int && validSummary(row.get('headToHead', null)) &&
+        row.id is string && row.name is string && row.rank is int && row.get('tier', '') is string &&
+        row.get('lp', 0) is int && row.get('wins', 0) is int && row.get('losses', 0) is int;
+    }
+    function validSeasonHistory() {
+      let before = resource == null ? [] : resource.data.get('seasonHistory', []);
+      let after = request.resource.data.get('seasonHistory', []);
+      // A rollover appends one finish. The first may also preserve a legacy rank.
+      return after == before || (after is list && after.size() > 0 && validFinish(after[after.size() - 1]) &&
+        ((after.size() == before.size() + 1 && (before.size() == 0 || after[0:before.size()] == before)) ||
+         (before.size() == 0 && after.size() == 2 && validFinish(after[0]))));
+    }
     function publicPlayer() {
-      return request.resource.data.ladderVersion == 1 && validBackgroundSettings() && request.resource.data.keys().hasOnly([
+      return request.resource.data.ladderVersion == 1 && validBackgroundSettings() &&
+        validSummary(request.resource.data.get('career', null)) &&
+        validSummary(request.resource.data.get('seasonStats', null)) &&
+        validSeasonHistory() && request.resource.data.keys().hasOnly([
         'id', 'userId', 'name', 'avatar', 'backgroundImageUrl', 'backgroundSettings', 'rank', 'wins', 'losses',
         'winRate', 'tier', 'lp', 'locals', 'decks', 'mainDeck', 'totalMatches', 'streak',
         'recentMatches', 'lastSeasonRank', 'lastSeasonTier', 'lastRankedAt', 'migrationRank',
-        'createdAt', 'updatedAt', 'ladderVersion'
+        'createdAt', 'updatedAt', 'ladderVersion', 'career', 'seasonStats', 'seasonHistory'
       ]);
     }
     function profileFieldsValid() {
@@ -73,7 +100,7 @@ service cloud.firestore {
       return request.auth != null && id == request.auth.uid && p.userId == id && profileFieldsValid() &&
         p.lp == 0 && p.tier == 'silver' && p.rank == 0 && p.wins == 0 && p.losses == 0 &&
         p.winRate == 0 && p.totalMatches == 0 && p.streak == 0 && p.recentMatches == [] &&
-        !p.keys().hasAny(['migrationRank', 'lastRankedAt', 'lastSeasonTier', 'lastSeasonRank', 'id']);
+        !p.keys().hasAny(['migrationRank', 'lastRankedAt', 'lastSeasonTier', 'lastSeasonRank', 'id', 'career', 'seasonStats', 'seasonHistory']);
     }
     function ownsProfile(id) {
       let owner = resource.data.get('userId', '');
@@ -111,8 +138,9 @@ service cloud.firestore {
       allow get: if resource == null || published();
       allow create, update: if writesOpen() && admin() && (resource == null || published()) &&
         request.resource.data.ladderVersion == 1 && request.resource.data.keys().hasOnly([
-          'id', 'name', 'startDate', 'endDate', 'createdAt', 'totalPlayers', 'players', 'metadata', 'ladderVersion'
-        ]) && request.resource.data.get('metadata', {}).keys().hasOnly(['totalMatches', 'mostPlayedDeck']);
+          'id', 'name', 'number', 'startDate', 'endDate', 'createdAt', 'totalPlayers', 'players', 'metadata', 'ladderVersion'
+        ]) && request.resource.data.get('number', 1) is int &&
+        request.resource.data.get('metadata', {}).keys().hasOnly(['totalMatches', 'mostPlayedDeck']);
       allow delete: if writesOpen() && admin() && published();
     }
     match /{privateCollection}/{id} {

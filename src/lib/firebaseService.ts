@@ -30,6 +30,7 @@ import { auth, db } from './firebase';
 import { PLACEMENT_MATCHES, rankPlayers } from './utils';
 import { fromElo, nextDecayAt, effectiveLadder } from './ladder';
 import { getPlayerDecks, getPrimaryDeck } from './decks';
+import { completedSeasons, seasonFinish } from './playerPerformance';
 import {
   Player, Match, PlayerTier, Local, DeckArchetype, Snapshot, SeasonConfig, PlayerRating, MatchType,
   type LadderPosition, type BackgroundFocus, type BackgroundSettings,
@@ -735,7 +736,15 @@ function snapshotData(players: Player[], name: string, start: Date, end: Date, t
   }
   return {
     name, startDate: Timestamp.fromDate(start), endDate: Timestamp.fromDate(end), createdAt: serverTimestamp(),
-    ladderVersion: 1, totalPlayers: players.length, players,
+    ladderVersion: 1, totalPlayers: players.length,
+    players: players.map(player => {
+      // Each snapshot contains this season only, not copies of every past finish.
+      const entry = { ...player };
+      delete entry.career;
+      delete entry.seasonStats;
+      delete entry.seasonHistory;
+      return entry;
+    }),
     metadata: {
       totalMatches,
       mostPlayedDeck: [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'Unknown',
@@ -826,7 +835,9 @@ export async function startNewSeason(
     const end = config.endDate ?? new Date();
     const players = rankPlayers(roster, end.getTime());
     const ratings = await readRatingsForUpdate(transaction, players);
-    const seasonNumber = season.data()?.number ?? config.seasonNumber ?? 1;
+    const seasonNumber = Math.max(season.data()?.number ?? config.seasonNumber ?? 1,
+      ...players.map(player => (player.seasonHistory?.at(-1)?.number ?? 0) + 1));
+    const archiveName = season.data()?.name || `Season ${seasonNumber}`;
     if (archive) {
       const previousStart = season.data()?.startedAt as Timestamp | undefined;
       const start = previousStart?.toDate() ?? config.startDate;
@@ -836,8 +847,7 @@ export async function startNewSeason(
       }
       const matches = await matchesSince(previousStart ?? Timestamp.fromDate(start));
       const count = config.endDate ? matches.filter(match => match.date <= end).length : matches.length;
-      const archiveName = season.data()?.name || `Season ${seasonNumber}`;
-      transaction.set(archive, { ...snapshotData(players, archiveName, start, end, count),
+      transaction.set(archive, { ...snapshotData(players, archiveName, start, end, count), number: seasonNumber,
         endDate: config.endDate ? Timestamp.fromDate(end) : serverTimestamp() });
       transaction.set(doc(db, 'snapshotRatings', archive.id), { players: ratings.map(({ id, rating }) => ({ id, ...rating })) });
     }
@@ -846,9 +856,20 @@ export async function startNewSeason(
     for (const [index, player] of players.entries()) {
       const { ref, rating } = ratings[index];
       const peak = Math.max(rating.peakElo, rating.elo);
+      const seasonHistory = [...completedSeasons(player, 'Earlier season')];
+      if (player.totalMatches > 0) {
+        seasonHistory.push({
+          ...seasonFinish(player, archiveName, archive?.id ?? `season-${seasonNumber}`),
+          number: seasonNumber,
+          ...(player.seasonStats && { headToHead: player.seasonStats }),
+        });
+      }
       transaction.set(ref, { elo, peakElo: config.preservePeakElo === false ? elo : Math.max(peak, elo),
-        lastSeasonElo: rating.elo, lastSeasonPeakElo: peak, catchUpWinsLeft: deleteField() }, { merge: true });
+        lastSeasonElo: rating.elo, lastSeasonPeakElo: peak, catchUpWinsLeft: deleteField(),
+        seasonOpponents: deleteField() }, { merge: true });
       transaction.update(doc(db, PLAYERS_COLLECTION, player.id), {
+        ...(seasonHistory.length > (player.seasonHistory?.length ?? 0) && { seasonHistory }),
+        seasonStats: deleteField(),
         ...startingPosition, wins: 0, losses: 0, winRate: 0, totalMatches: 0,
         rank: 0, streak: 0, lastRankedAt: deleteField(), migrationRank: deleteField(),
         recentMatches: [], lastSeasonTier: player.rank > 0 ? player.tier : deleteField(), lastSeasonRank: player.rank,

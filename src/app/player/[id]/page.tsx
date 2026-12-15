@@ -4,6 +4,8 @@ import { ArrowLeft, Layers3, Swords } from 'lucide-react';
 import { StandingsNotice } from '@/components/StandingsNotice';
 import { getStandingsPreview } from '@/lib/standingsPreview';
 import { PlayerProfileControls } from './PlayerProfileControls';
+import { ProfileTabs } from './ProfileTabs';
+import { performanceView } from '@/lib/playerPerformance';
 import { PlayerArtwork } from '@/components/PlayerArtwork';
 import { DuelistAvatar, getStreakEffect, MatchRecord, PlayerLocals, Streak, TierMark } from '@/components/DuelistIdentity';
 import { StreakBorder } from '@/components/StreakBorder';
@@ -63,13 +65,15 @@ function DuelRow({ match, playerId }: { match: Match; playerId: string }) {
 export default async function PlayerProfile({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const preview = await getStandingsPreview();
-  const [player, history, locals, archetypes] = preview ? [
-    preview.players.find(player => player.id === id) ??
-      preview.snapshots.flatMap(season => season.players).find(player => player.id === id),
+  const [players, history, locals, archetypes] = preview ? [
+    preview.players,
     preview.history[id] ?? [], preview.locals, preview.archetypes,
   ] as const : await Promise.all([
-    getAllPlayers().then(players => players.find(player => player.id === id)), getPlayerMatches(id, 10).catch(() => null), getAllLocals().catch(() => []), getAllDeckArchetypes().catch(() => []),
+    getAllPlayers(), getPlayerMatches(id, 10).catch(() => null),
+    getAllLocals().catch(() => []), getAllDeckArchetypes().catch(() => []),
   ]);
+  const player = players.find(player => player.id === id) ??
+    preview?.snapshots.flatMap(season => season.players).find(player => player.id === id);
   if (!player) notFound();
   const effect = getStreakEffect(player.streak);
   const matches = history ?? [];
@@ -113,18 +117,16 @@ export default async function PlayerProfile({ params }: { params: Promise<{ id: 
               </li>
             ))}</ul> : <p className={styles.empty}>No decks saved yet.</p>}
           </section>
-          <section className={styles.history} aria-labelledby="recent-matches">
-            <div className={styles.historyHead}>
-              <h2 id="recent-matches"><Swords size={20} /> Recent matches</h2>
-              {matches.length > 0 && <div className={styles.form} aria-label="Recent form, oldest to newest">
-                <span>Recent form</span><div>{matches.slice().reverse().map(match =>
-                  <abbr key={match.id} title={match.winnerId === id ? 'Victory' : 'Defeat'} data-win={match.winnerId === id}>{match.winnerId === id ? 'W' : 'L'}</abbr>)}</div>
-              </div>}
-            </div>
-            {matches.length ? <ol className={styles.log}>{matches.map(match =>
+          <ProfileTabs key={id}
+            form={matches.length > 0 && <div className={styles.form} aria-label="Recent form, oldest to newest">
+              <span>Recent form</span><div>{matches.slice().reverse().map(match =>
+                <abbr key={match.id} title={match.winnerId === id ? 'Victory' : 'Defeat'} data-win={match.winnerId === id}>{match.winnerId === id ? 'W' : 'L'}</abbr>)}</div>
+            </div>}
+            history={matches.length ? <ol className={styles.log}>{matches.map(match =>
               <DuelRow key={match.id} match={match} playerId={id} />)}</ol>
               : <p className={styles.empty}>{history ? 'No matches recorded yet.' : 'Match history is temporarily unavailable. Reload to try again.'}</p>}
-          </section>
+            performance={performanceView(player, players)}
+          />
         </div>
       </div>
     </main>

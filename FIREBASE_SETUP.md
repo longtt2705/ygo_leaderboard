@@ -110,6 +110,34 @@ The migration preserves stored tiers and converts progress within each tier to L
 
 Private Elo is stored in `playerRatings`, `matchRatings` and `snapshotRatings`. Public list queries on `players`, `matches` and `snapshots` must include `where('ladderVersion', '==', 1)`. Owners can edit display fields on their own profile. Match results, rank data, archives and rating writes require an organizer. Only trusted project operators can grant organizers or manage the migration lock.
 
+### Player performance
+
+Deploy the updated Firestore rules **before** releasing the app or importing performance data. Older rules reject the new player fields, which would block match saves and season resets.
+
+```bash
+firebase deploy --only firestore:rules --project "$PROJECT_ID"
+```
+
+The match transaction keeps all-time and current-season opponent counters in `playerRatings.opponents` and `playerRatings.seasonOpponents`. The public player document contains only the records and three opponent highlights for each period in `career` and `seasonStats`. Season resets save the season number, final standing and head-to-head summary in `seasonHistory` before clearing the current counters, even when the organizer skips the snapshot. The public profile uses the existing roster read. Elo stays private. No additional indexes are required.
+
+For existing leagues, use the Admin SDK credentials from Step 7. The following read-only preview lists snapshots and counts the proposed updates.
+
+```bash
+npx tsx scripts/backfill-player-performance.ts --project "$PROJECT_ID"
+```
+
+Select only completed seasons, excluding manual backups. Supply the full comma-separated list of snapshot IDs in chronological order, oldest first. Replace the example IDs below. For older snapshots without a season number or a title such as “Season 2”, the importer assigns numbers in this order. Omit `--seasons` to rebuild all-time and current-season stats while leaving archived results alone.
+
+```bash
+npx tsx scripts/backfill-player-performance.ts --project "$PROJECT_ID" --seasons ID1,ID2 --apply
+```
+
+Each run reads published players, opponent counters, the current season setting, published matches and the selected snapshots. Only changed fields are written. Running the same command again updates the selected finishes without duplicating results. If a concurrent edit interrupts the import, rerun it. A nonzero `missingRatings` count means a player with recorded matches lacks a private rating document. Repair the missing ratings before retrying that player's career import.
+
+Matches that fall in overlapping archive windows count only toward the all-time total. A match at the exact handoff belongs to the newer season. If the preview reports `unknownSeasonStart`, current-season counters will be left untouched. Set the current season start using the admin stats sync and rerun the import. The profile marks incomplete matchup data and never substitutes all-time opponents for a missing season.
+
+The import counts ranked matches and legacy results with no match type. Manual win/loss edits do not create head-to-head results. Rerun the import after editing or importing historical matches outside the ranked match form. Until the import, older profiles can show a partial record. When only the previous rank survives, its unknown stats stay blank.
+
 ### Backfill LP breakdowns
 
 After deploying the updated rules and app, new ranked results include public LP details. To restore those details for matches already played on the LP ladder, use the Admin SDK credentials and project ID from Step 7. Preview the counts first.

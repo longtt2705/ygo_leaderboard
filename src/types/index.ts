@@ -52,6 +52,35 @@ export interface PlayerRating {
   lastSeasonPeakElo?: number;
 }
 
+export interface OpponentRecord {
+  id: string;
+  name: string;
+  wins: number;
+  losses: number;
+}
+
+export interface CareerSummary {
+  wins: number;
+  losses: number;
+  mostPlayed: OpponentRecord | null;
+  toughest: OpponentRecord | null;
+  favourite: OpponentRecord | null;
+  partial: boolean;
+}
+
+export interface SeasonFinish {
+  id: string;
+  name: string;
+  number?: number;
+  headToHead?: CareerSummary;
+  rank: number;
+  // Older leagues sometimes retained only the previous rank and tier.
+  tier?: PlayerTier;
+  lp?: number;
+  wins?: number;
+  losses?: number;
+}
+
 export interface Player extends LadderPosition {
   ladderVersion: 1;
   id: string;
@@ -72,6 +101,9 @@ export interface Player extends LadderPosition {
   totalMatches: number;
   streak: number; // Current win/loss streak
   recentMatches: Match[];
+  career?: CareerSummary;
+  seasonStats?: CareerSummary;
+  seasonHistory?: SeasonFinish[]; // Completed seasons, oldest first
   // Last season statistics
   lastSeasonTier?: PlayerTier;
   lastSeasonRank?: number; // Final rank from previous season
@@ -176,6 +208,7 @@ export interface Snapshot {
   ladderVersion: 1;
   id: string;
   name: string;
+  number?: number;
   startDate: Date;
   endDate: Date;
   createdAt: Date;

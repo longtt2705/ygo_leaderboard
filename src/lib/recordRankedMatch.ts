@@ -5,6 +5,7 @@ import { db } from './firebase';
 import { readPlayersForUpdate, ratingForPlayer } from './firebaseService';
 import { matchLadderChange, PLACEMENT_MATCHES, rankPlayers } from './ladder';
 import { withLpBreakdown } from './lpBreakdown';
+import { recordPerformance } from './playerPerformance';
 import { calculateElo, getKFactor } from './utils';
 
 export interface RankedMatchInput {
@@ -61,8 +62,9 @@ export async function recordRankedMatch(matchId: string, input: RankedMatchInput
 
     const firstWon = winnerId === player1Id;
     const [winner, loser] = firstWon ? [player1, player2] : [player2, player1];
-    const winnerRating = ratingForPlayer(winner, (firstWon ? firstRating : secondRating).data());
-    const loserRating = ratingForPlayer(loser, (firstWon ? secondRating : firstRating).data());
+    const [winnerDoc, loserDoc] = firstWon ? [firstRating, secondRating] : [secondRating, firstRating];
+    const winnerRating = ratingForPlayer(winner, winnerDoc.data());
+    const loserRating = ratingForPlayer(loser, loserDoc.data());
     const kFactor = Math.max(getKFactor(winnerRating.elo, winner.totalMatches), getKFactor(loserRating.elo, loser.totalMatches));
     const asOf = Date.now();
     // Bounties use the pre-match standing, including any pending rank refresh.
@@ -90,23 +92,31 @@ export async function recordRankedMatch(matchId: string, input: RankedMatchInput
       dominantWinBonus: points.dominantWinBonus ?? 0, streakBonus: points.streakBonus ?? 0,
       bountyBonus: points.bountyBonus ?? 0,
     };
+    const winnerStats = recordPerformance(winner, winnerDoc.get('opponents'), loserId, loser.name, true,
+      winnerDoc.get('seasonOpponents'));
+    const loserStats = recordPerformance(loser, loserDoc.get('opponents'), winnerId, winner.name, false,
+      loserDoc.get('seasonOpponents'));
     transaction.set(matchRef, { ...match, date: serverTimestamp(), createdAt: serverTimestamp() });
     transaction.set(doc(db, 'matchRatings', matchId), matchRating);
-    transaction.set(firstWon ? firstRatingRef : secondRatingRef, {
+    transaction.set(winnerDoc.ref, {
+      opponents: winnerStats.opponents, seasonOpponents: winnerStats.seasonOpponents,
       elo: points.newWinnerElo, peakElo: Math.max(winnerRating.peakElo, points.newWinnerElo),
       catchUpWinsLeft: winnerResult.catchUpWinsLeft || deleteField(),
     }, { merge: true });
-    transaction.set(firstWon ? secondRatingRef : firstRatingRef, {
+    transaction.set(loserDoc.ref, {
+      opponents: loserStats.opponents, seasonOpponents: loserStats.seasonOpponents,
       elo: points.newLoserElo, peakElo: Math.max(loserRating.peakElo, loserRating.elo),
       catchUpWinsLeft: loserResult.catchUpWinsLeft || deleteField(),
     }, { merge: true });
     transaction.update(firstWon ? firstRef : secondRef, {
+      career: winnerStats.career, seasonStats: winnerStats.seasonStats,
       ...winnerResult.ladder.after, lastRankedAt: asOf,
       wins: winner.wins + 1, totalMatches: winner.totalMatches + 1,
       winRate: Math.round(100 * (winner.wins + 1) / (winner.totalMatches + 1)),
       streak: Math.max(winner.streak ?? 0, 0) + 1, updatedAt: serverTimestamp(),
     });
     transaction.update(firstWon ? secondRef : firstRef, {
+      career: loserStats.career, seasonStats: loserStats.seasonStats,
       ...loserResult.ladder.after, lastRankedAt: asOf,
       losses: loser.losses + 1, totalMatches: loser.totalMatches + 1,
       winRate: Math.round(100 * loser.wins / (loser.totalMatches + 1)),

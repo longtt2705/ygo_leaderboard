@@ -78,6 +78,15 @@ npm start
 - See comprehensive match history with win/loss records
 - See base LP, each earned bonus, loss protection and tier changes in recorded matches
 - View deck archetype preferences and performance
+- Open **Performance** beside **Recent matches** to compare seasons and head-to-head records
+
+Performance opens on **Current season**. Choose a numbered season to see its record, rank change, tier and head-to-head results. Choose **All time** to compare seasons and view career totals. Switching periods uses the saved summaries without querying Firestore.
+
+Each rank change compares a season's final or live rank with the previous ranked season. All-time movement runs from the earliest saved rank to the latest. Placements are skipped. The peak season is the best rank, with ties going to the higher ladder position and then the more recent season.
+
+The all-time record counts recorded ranked matches. Most played is the opponent faced most often. Toughest opponent is the largest deficit in wins against a single opponent, and favourite prey is the largest lead. Tied margins favour more matches, then player ID. An even record qualifies for neither. Select an opponent to open their profile.
+
+New results and season resets save these summaries in the existing transactions. See [importing earlier results](FIREBASE_SETUP.md#player-performance) for leagues with existing matches or archives.
 
 ### Archetype catalog
 

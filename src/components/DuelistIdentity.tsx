@@ -5,7 +5,10 @@ import { Flame } from 'lucide-react';
 import Image from 'next/image';
 import React from 'react';
 
-export function DuelistAvatar({ player, className = '' }: { player: Player; className?: string }) {
+export function DuelistAvatar({ player, className = '' }: {
+  player: Pick<Player, 'name' | 'avatar' | 'lastSeasonTier'>;
+  className?: string;
+}) {
   const seasonTier = getSeasonFrameTier(player);
   return (
     <span className={`duel-avatar ${className}`} data-frame={seasonTier}
@@ -88,7 +91,7 @@ export function Streak({ player, compact = false }: { player: Pick<Player, 'stre
   );
 }
 
-export function MatchRecord({ player }: { player: Player }) {
+export function MatchRecord({ player }: { player: Pick<Player, 'wins' | 'losses'> }) {
   return (
     <span className="duel-record">
       <span className="sr-only">{player.wins} {player.wins === 1 ? 'win' : 'wins'}, {player.losses} {player.losses === 1 ? 'loss' : 'losses'}</span>
